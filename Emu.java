@@ -27,7 +27,18 @@ import java.util.zip.ZipFile;
 public final class Emu {
     private Emu() {}
 
-    static { System.loadLibrary("pspboy_cores"); }
+    private static volatile Throwable loadError;
+    private static volatile boolean nativeReady;
+
+    static {
+        try {
+            System.loadLibrary("pspboy_cores");
+            nativeReady = true;
+        } catch (Throwable t) {
+            loadError = t;
+            nativeReady = false;
+        }
+    }
 
     public interface Listener {
         void onStarted(int width, int height, float aspect);
@@ -129,6 +140,10 @@ public final class Emu {
         AudioTrack track = null;
         Thread audio = null;
         try {
+            if (!nativeReady) {
+                String detail = loadError != null ? loadError.toString() : "libpspboy_cores.so not loaded";
+                throw new IllegalStateException("Native library failed: " + detail);
+            }
             Systems.ensureDirs();
             Systems.Status st = Systems.status(ctx, sys);
             if (!st.ok) throw new IllegalStateException(st.message);
