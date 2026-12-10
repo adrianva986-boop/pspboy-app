@@ -119,30 +119,6 @@ public class MainActivity extends Activity {
         romCatalogLoaded = true;
     }
 
-    static android.graphics.Bitmap decodeScaledCover(String path, int reqW, int reqH) {
-        if (path == null || path.isEmpty()) return null;
-        if (COVER_CACHE.containsKey(path)) return COVER_CACHE.get(path);
-        java.io.File f = new java.io.File(path);
-        if (!f.exists() || !f.isFile()) return null;
-        android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
-        opts.inJustDecodeBounds = true;
-        android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opts);
-        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null;
-        int sample = 1;
-        while ((opts.outHeight / sample) > reqH * 2 || (opts.outWidth / sample) > reqW * 2) {
-            sample *= 2;
-        }
-        android.graphics.BitmapFactory.Options decOpts = new android.graphics.BitmapFactory.Options();
-        decOpts.inSampleSize = sample;
-        decOpts.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
-        android.graphics.Bitmap raw = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), decOpts);
-        if (raw == null) return null;
-        android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(raw, reqW, reqH, true);
-        if (scaled != raw) raw.recycle();
-        COVER_CACHE.put(path, scaled);
-        return scaled;
-    }
-
     static String[][] initRealGames() {
         java.util.List<String[]> rows = new java.util.ArrayList<>();
         java.io.File jf = new java.io.File("/storage/emulated/0/PSP BOY FILES/games.json");
@@ -203,7 +179,7 @@ public class MainActivity extends Activity {
     static float cl(float v) { return v < 0f ? 0f : (v > 1f ? 1f : v); }
     static float cl(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
     static int clInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
-    static int al(int c, float a) { return (c & 0x00000000) | (((int) (cl(a) * 255f)) << 24); }
+    static int al(int c, float a) { return (c & 0x00FFFFFF) | (((int) (cl(a) * 255f)) << 24); }
     static int mix(int a, int b, float t) {
         t = cl(t);
         int A = (int) ((a >>> 24) + ((b >>> 24) - (a >>> 24)) * t);
@@ -288,7 +264,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
-        super.onCreate(b); if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{"android.permission.READ_EXTERNAL_STORAGE","android.permission.WRITE_EXTERNAL_STORAGE"}, 1);
+        super.onCreate(b);
+        if (Build.VERSION.SDK_INT >= 23) {
+            requestPermissions(new String[]{"android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"}, 1);
+        }
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
             public void uncaughtException(Thread th, Throwable ex) {
                 showCrashOnScreen(ex);
@@ -301,7 +280,8 @@ public class MainActivity extends Activity {
                 lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30 ? 3 : 1;
                 getWindow().setAttributes(lp);
             }
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); getWindow().addFlags(0x00000100 | 0x00000200);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            getWindow().addFlags(0x00000100 | 0x00000200);
             hideBars();
             view = new PspView(this);
             setContentView(view);
@@ -387,8 +367,12 @@ public class MainActivity extends Activity {
     }
 
     class PspView extends View {
- android.graphics.Bitmap storeCover; boolean coverTried; String pendingAvatarUser = "";
- android.graphics.Bitmap storeLogo; boolean logoTried; android.graphics.Paint logoPaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
+        android.graphics.Bitmap storeCover;
+        boolean coverTried;
+        String pendingAvatarUser = "";
+        android.graphics.Bitmap storeLogo;
+        boolean logoTried;
+        android.graphics.Paint logoPaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         final Paint bp = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -436,7 +420,7 @@ public class MainActivity extends Activity {
         ArrayList<Bitmap> caps = new ArrayList<Bitmap>();
         ArrayList<String> capN = new ArrayList<String>();
 
-        String activeCoreLabel = "CORE: FALLBACK";
+        String activeCoreLabel = "SHELL:IN-DISPLAY";
         String activeRomPath = "";
 
         int W, H;
@@ -525,10 +509,9 @@ public class MainActivity extends Activity {
             refreshSys();
         }
 
-        // Resolve console core and ROM file for PS1 / GBA / GBC / NES / GB
         String resolveCoreAndRom(int gi) {
-            String sys = GM[gi][1];
-            activeCoreLabel = "CORE:" + sys;
+            String sys = (gi >= 0 && gi < GM.length) ? GM[gi][1] : "ROM";
+            activeCoreLabel = "SHELL:" + sys;
             activeRomPath = "";
             try {
                 File romDir = new File("/storage/emulated/0/PSP BOY FILES/ROMs/" + sys);
@@ -594,168 +577,61 @@ public class MainActivity extends Activity {
         }
 
         void startAmbientMusic() {
-        if (ambientRunning) return;
-        ambientRunning = true;
-        new Thread(new Runnable() { public void run() {
-            AudioTrack tr = null;
-            try {
-                final int sr = 22050;
-                final double secPer = 6.0, dur = 9.0;
-                double[][] ch = {
-                    {146.83, 220.00, 277.18, 329.63, 369.99},
-                    {123.47, 185.00, 220.00, 277.18, 293.66},
-                    {98.00, 146.83, 185.00, 246.94, 293.66},
-                    {110.00, 164.81, 185.00, 246.94, 277.18}};
-                int total = (int) (sr * secPer * ch.length);
-                double[] mix = new double[total];
-                for (int c = 0; c < ch.length; c++) {
-                    int st = (int) (c * secPer * sr), len = (int) (dur * sr);
-                    for (int i = 0; i < len; i++) {
-                        double t = i / (double) sr;
-                        double w = Math.sin(Math.PI * i / len); w *= w;
-                        double v = 0;
-                        for (int n = 0; n < ch[c].length; n++) {
-                            double f = ch[c][n] * 0.75;
-                            double lfo = 0.75 + 0.25 * Math.sin(2 * Math.PI * (0.11 + 0.03 * n) * t + n);
-                            v += lfo * (Math.sin(2 * Math.PI * f * t) + Math.sin(2 * Math.PI * f * 1.003 * t) + 0.25 * Math.sin(2 * Math.PI * f * 2 * t));
-                        }
-                        mix[(st + i) % total] += w * v * 0.03;
-                    }
-                }
-                double[] tw = {1174.66, 1318.51, 1479.98, 1760.00, 1567.98, 1318.51, 987.77, 1174.66};
-                for (int n = 0; n < tw.length; n++) {
-                    int st = (int) ((n * 3.0 + 1.2) * sr), len = (int) (2.5 * sr);
-                    for (int i = 0; i < len; i++) {
-                        double t = i / (double) sr;
-                        double e = Math.exp(-t * 2.2) * Math.min(1.0, t * 80);
-                        mix[(st + i) % total] += 0.0 * e * Math.sin(2 * Math.PI * tw[n] * t);
-                    }
-                }
-                double pk = 0;
-                for (int i = 0; i < total; i++) pk = Math.max(pk, Math.abs(mix[i]));
-                double g = pk > 0 ? 0.35 * 32767 / pk : 0;
-                short[] buf = new short[total];
-                for (int i = 0; i < total; i++) buf[i] = (short) (mix[i] * g);
-                int mb = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                tr = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                    .setBufferSizeInBytes(Math.max(mb, 16384))
-                    .setTransferMode(AudioTrack.MODE_STREAM).build();
-                tr.play();
-                int off = 0;
-                while (ambientRunning) {
-                    int m = Math.min(4096, total - off);
-                    tr.write(buf, off, m);
-                    off += m;
-                    if (off >= total) off = 0;
-                }
-            } catch (Throwable ignored) {
-            } finally {
-                try { if (tr != null) { tr.stop(); tr.release(); } } catch (Throwable ignored) { }
-                ambientRunning = false;
-            }
-        } }).start();
-    }
-
-    void startAmbientMusicOld2() {
-        if (ambientRunning) return;
-        ambientRunning = true;
-        new Thread(new Runnable() { public void run() {
-            AudioTrack tr = null;
-            try {
-                final int sr = 22050;
-                double[] mel = {523.25,659.25,783.99,659.25, 587.33,698.46,880.00,698.46, 523.25,659.25,783.99,1046.5, 987.77,783.99,659.25,587.33};
-                double[] bas = {130.81,174.61,130.81,196.00};
-                double beat = 0.5;
-                int total = (int) (sr * beat * mel.length);
-                short[] buf = new short[total];
-                for (int n = 0; n < mel.length; n++) {
-                    int st = (int) (n * beat * sr), len = (int) (beat * sr);
-                    for (int i = 0; i < len; i++) {
-                        double t = i / (double) sr;
-                        double env = Math.exp(-t * 3.5) * Math.min(1.0, t * 200);
-                        double v = 0.30 * env * (Math.sin(2 * Math.PI * mel[n] * t) + 0.3 * Math.sin(4 * Math.PI * mel[n] * t));
-                        buf[st + i] += (short) (v * 9000);
-                    }
-                }
-                for (int b = 0; b < 4; b++) {
-                    int st = (int) (b * 4 * beat * sr), len = (int) (4 * beat * sr);
-                    for (int i = 0; i < len; i++) {
-                        double t = i / (double) sr;
-                        double env = Math.min(1.0, t * 20) * Math.min(1.0, (len - i) / (sr * 0.05));
-                        buf[st + i] += (short) (0.25 * env * Math.sin(2 * Math.PI * bas[b] * t) * 9000);
-                    }
-                }
-                int mb = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                tr = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                    .setBufferSizeInBytes(Math.max(mb, 16384))
-                    .setTransferMode(AudioTrack.MODE_STREAM).build();
-                tr.play();
-                int off = 0;
-                while (ambientRunning) {
-                    int n = Math.min(4096, total - off);
-                    tr.write(buf, off, n);
-                    off += n;
-                    if (off >= total) off = 0;
-                }
-            } catch (Throwable ignored) {
-            } finally {
-                try { if (tr != null) { tr.stop(); tr.release(); } } catch (Throwable ignored) { }
-                ambientRunning = false;
-            }
-        } }).start();
-    }
-
-    void startAmbientMusicOld() {
             if (ambientRunning) return;
             ambientRunning = true;
-            new Thread(new Runnable() {
-                public void run() {
-                    AudioTrack track = null;
-                    try {
-                        int sr = 22050;
-                        int loopSec = 8;
-                        int totalSamples = sr * loopSec;
-                        short[] buf = new short[totalSamples];
-                        double[] freqs = {146.83, 220.00, 369.99, 440.00};
-                        for (int i = 0; i < totalSamples; i++) {
+            new Thread(new Runnable() { public void run() {
+                AudioTrack tr = null;
+                try {
+                    final int sr = 22050;
+                    final double secPer = 6.0, dur = 9.0;
+                    double[][] ch = {
+                        {146.83, 220.00, 277.18, 329.63, 369.99},
+                        {123.47, 185.00, 220.00, 277.18, 293.66},
+                        {98.00, 146.83, 185.00, 246.94, 293.66},
+                        {110.00, 164.81, 185.00, 246.94, 277.18}};
+                    int total = (int) (sr * secPer * ch.length);
+                    double[] mix = new double[total];
+                    for (int c = 0; c < ch.length; c++) {
+                        int st = (int) (c * secPer * sr), len = (int) (dur * sr);
+                        for (int i = 0; i < len; i++) {
                             double t = i / (double) sr;
-                            double norm = i / (double) totalSamples;
-                            double swell = 0.55 + 0.45 * Math.sin(2.0 * Math.PI * norm);
-                            double sample = 0.0;
-                            for (int fIdx = 0; fIdx < freqs.length; fIdx++) {
-                                double detune = 1.0 + (fIdx - 1.5) * 0.0008;
-                                sample += Math.sin(2.0 * Math.PI * freqs[fIdx] * detune * t) * (0.28 / freqs.length);
+                            double w = Math.sin(Math.PI * i / len); w *= w;
+                            double v = 0;
+                            for (int n = 0; n < ch[c].length; n++) {
+                                double f = ch[c][n] * 0.75;
+                                double lfo = 0.75 + 0.25 * Math.sin(2 * Math.PI * (0.11 + 0.03 * n) * t + n);
+                                v += lfo * (Math.sin(2 * Math.PI * f * t) + Math.sin(2 * Math.PI * f * 1.003 * t) + 0.25 * Math.sin(2 * Math.PI * f * 2 * t));
                             }
-                            buf[i] = (short) (sample * swell * 2100.0);
+                            mix[(st + i) % total] += w * v * 0.03;
                         }
-                        AudioAttributes attrs = new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_GAME)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                .build();
-                        AudioFormat fmt = new AudioFormat.Builder()
-                                .setSampleRate(sr)
-                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                .build();
-                        track = new AudioTrack.Builder()
-                                .setAudioAttributes(attrs)
-                                .setAudioFormat(fmt)
-                                .setBufferSizeInBytes(buf.length * 2)
-                                .setTransferMode(AudioTrack.MODE_STATIC)
-                                .build();
-                        ambientTrack = track;
-                        track.write(buf, 0, buf.length);
-                        track.setLoopPoints(0, buf.length, -1);
-                        track.play();
-                    } catch (Throwable ignored) {
-                        ambientRunning = false;
                     }
+                    double pk = 0;
+                    for (int i = 0; i < total; i++) pk = Math.max(pk, Math.abs(mix[i]));
+                    double g = pk > 0 ? 0.35 * 32767 / pk : 0;
+                    short[] buf = new short[total];
+                    for (int i = 0; i < total; i++) buf[i] = (short) (mix[i] * g);
+                    int mb = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                    tr = new AudioTrack.Builder()
+                        .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                        .setAudioFormat(new AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setBufferSizeInBytes(Math.max(mb, 16384))
+                        .setTransferMode(AudioTrack.MODE_STREAM).build();
+                    ambientTrack = tr;
+                    tr.play();
+                    int off = 0;
+                    while (ambientRunning) {
+                        int m = Math.min(4096, total - off);
+                        tr.write(buf, off, m);
+                        off += m;
+                        if (off >= total) off = 0;
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    try { if (tr != null) { tr.stop(); tr.release(); } } catch (Throwable ignored) { }
+                    ambientTrack = null;
+                    ambientRunning = false;
                 }
-            }).start();
+            } }).start();
         }
 
         void stopAmbientMusic() {
@@ -824,71 +700,71 @@ public class MainActivity extends Activity {
         }
 
         void cycleAccountAvatar(final String user) {
-        try {
-            pendingAvatarUser = user;
-            android.content.Intent gi = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
-            gi.setType("image/*");
-            ((Activity) getContext()).startActivityForResult(android.content.Intent.createChooser(gi, "Choose profile picture"), 77);
-        } catch (Throwable t) { cycleAccountAvatarOld(user); }
-    }
+            try {
+                pendingAvatarUser = user;
+                android.content.Intent gi = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
+                gi.setType("image/*");
+                ((Activity) getContext()).startActivityForResult(android.content.Intent.createChooser(gi, "Choose profile picture"), 77);
+            } catch (Throwable t) { cycleAccountAvatarOld(user); }
+        }
 
-    void saveAvatarFromUri(android.net.Uri uri) {
-        try {
-            java.io.InputStream in = getContext().getContentResolver().openInputStream(uri);
-            Bitmap src = BitmapFactory.decodeStream(in);
-            in.close();
-            if (src == null) return;
-            Bitmap out = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
-            Canvas oc = new Canvas(out);
-            Paint pp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            pp.setColor(0xFF1B1F2A);
-            oc.drawCircle(128f, 128f, 128f, pp);
-            float diag = (float) Math.sqrt((double) src.getWidth() * src.getWidth() + (double) src.getHeight() * src.getHeight());
-            float k = Math.min(1f, 244f / diag);
-            int dw = Math.max(1, (int) (src.getWidth() * k)), dh = Math.max(1, (int) (src.getHeight() * k));
-            Bitmap sm = Bitmap.createScaledBitmap(src, dw, dh, true);
-            oc.drawBitmap(sm, 128f - dw / 2f, 128f - dh / 2f, pp);
-            File avDir = new File(capturesFolder(), "Avatars");
-            if (!avDir.exists()) avDir.mkdirs();
-            String safe = pendingAvatarUser.replaceAll("[^a-zA-Z0-9_]", "_");
-            FileOutputStream fo = new FileOutputStream(new File(avDir, safe + "_avatar.png"));
-            out.compress(Bitmap.CompressFormat.PNG, 100, fo);
-            fo.close();
-            toast("Profile Picture Updated", pendingAvatarUser);
-        } catch (Throwable t) { toast("Avatar failed", String.valueOf(t.getMessage())); }
-    }
+        void saveAvatarFromUri(android.net.Uri uri) {
+            try {
+                java.io.InputStream in = getContext().getContentResolver().openInputStream(uri);
+                Bitmap src = BitmapFactory.decodeStream(in);
+                in.close();
+                if (src == null) return;
+                Bitmap out = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+                Canvas oc = new Canvas(out);
+                Paint pp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                pp.setColor(0xFF1B1F2A);
+                oc.drawCircle(128f, 128f, 128f, pp);
+                float diag = (float) Math.sqrt((double) src.getWidth() * src.getWidth() + (double) src.getHeight() * src.getHeight());
+                float k = Math.min(1f, 244f / diag);
+                int dw = Math.max(1, (int) (src.getWidth() * k)), dh = Math.max(1, (int) (src.getHeight() * k));
+                Bitmap sm = Bitmap.createScaledBitmap(src, dw, dh, true);
+                oc.drawBitmap(sm, 128f - dw / 2f, 128f - dh / 2f, pp);
+                File avDir = new File(capturesFolder(), "Avatars");
+                if (!avDir.exists()) avDir.mkdirs();
+                String safe = pendingAvatarUser.replaceAll("[^a-zA-Z0-9_]", "_");
+                FileOutputStream fo = new FileOutputStream(new File(avDir, safe + "_avatar.png"));
+                out.compress(Bitmap.CompressFormat.PNG, 100, fo);
+                fo.close();
+                toast("Profile Picture Updated", pendingAvatarUser);
+            } catch (Throwable t) { toast("Avatar failed", String.valueOf(t.getMessage())); }
+        }
 
-    Bitmap makeStoreCover() {
-        int w = 540, h = 300;
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas k = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new android.graphics.LinearGradient(0, 0, w, h, 0xFF0A1633, 0xFF3A1C71, android.graphics.Shader.TileMode.CLAMP));
-        k.drawRect(0, 0, w, h, p);
-        p.setShader(new android.graphics.RadialGradient(w * 0.5f, h * 0.5f, h * 0.9f, 0x6630D5C8, 0x0030D5C8, android.graphics.Shader.TileMode.CLAMP));
-        k.drawRect(0, 0, w, h, p);
-        p.setShader(null);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(12f); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(0xFFFFC857);
-        k.drawArc(new RectF(222f, 40f, 318f, 160f), 180f, 180f, false, p);
-        p.setStyle(Paint.Style.FILL);
-        android.graphics.Path bag = new android.graphics.Path();
-        bag.moveTo(175f, 100f); bag.lineTo(365f, 100f); bag.lineTo(388f, 240f); bag.lineTo(152f, 240f); bag.close();
-        p.setShader(new android.graphics.LinearGradient(152f, 100f, 388f, 240f, 0xFF35E0C9, 0xFF7B4DFF, android.graphics.Shader.TileMode.CLAMP));
-        k.drawPath(bag, p);
-        p.setShader(null);
-        p.setColor(0xFFFFFFFF);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7f);
-        k.drawCircle(270f, 170f, 36f, p);
-        p.setStyle(Paint.Style.FILL);
-        android.graphics.Path tri = new android.graphics.Path();
-        tri.moveTo(260f, 152f); tri.lineTo(260f, 188f); tri.lineTo(290f, 170f); tri.close();
-        k.drawPath(tri, p);
-        p.setTextAlign(Paint.Align.CENTER); p.setTextSize(30f); p.setFakeBoldText(true); p.setLetterSpacing(0.25f);
-        k.drawText("PSP STORE", 270f, 281f, p);
-        return b;
-    }
+        Bitmap makeStoreCover() {
+            int w = 540, h = 300;
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas k = new Canvas(b);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setShader(new android.graphics.LinearGradient(0, 0, w, h, 0xFF0A1633, 0xFF3A1C71, android.graphics.Shader.TileMode.CLAMP));
+            k.drawRect(0, 0, w, h, p);
+            p.setShader(new android.graphics.RadialGradient(w * 0.5f, h * 0.5f, h * 0.9f, 0x6630D5C8, 0x0030D5C8, android.graphics.Shader.TileMode.CLAMP));
+            k.drawRect(0, 0, w, h, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(12f); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(0xFFFFC857);
+            k.drawArc(new RectF(222f, 40f, 318f, 160f), 180f, 180f, false, p);
+            p.setStyle(Paint.Style.FILL);
+            android.graphics.Path bag = new android.graphics.Path();
+            bag.moveTo(175f, 100f); bag.lineTo(365f, 100f); bag.lineTo(388f, 240f); bag.lineTo(152f, 240f); bag.close();
+            p.setShader(new android.graphics.LinearGradient(152f, 100f, 388f, 240f, 0xFF35E0C9, 0xFF7B4DFF, android.graphics.Shader.TileMode.CLAMP));
+            k.drawPath(bag, p);
+            p.setShader(null);
+            p.setColor(0xFFFFFFFF);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7f);
+            k.drawCircle(270f, 170f, 36f, p);
+            p.setStyle(Paint.Style.FILL);
+            android.graphics.Path tri = new android.graphics.Path();
+            tri.moveTo(260f, 152f); tri.lineTo(260f, 188f); tri.lineTo(290f, 170f); tri.close();
+            k.drawPath(tri, p);
+            p.setTextAlign(Paint.Align.CENTER); p.setTextSize(30f); p.setFakeBoldText(true); p.setLetterSpacing(0.25f);
+            k.drawText("PSP STORE", 270f, 281f, p);
+            return b;
+        }
 
-    void cycleAccountAvatarOld(String user) {
+        void cycleAccountAvatarOld(String user) {
             int next = (getAccountAvatarIdx(user) + 1) % AVATAR_COLS.length;
             sp.edit().putInt(accKey(user, "av_idx"), next).apply();
             try {
@@ -2082,35 +1958,41 @@ public class MainActivity extends Activity {
             }
         }
 
+        // Launch strictly inside the shell display (no separate EmuActivity window)
         void launch(int gi) {
             if (stTarget > 0.5f) return;
-            stGame = gi;
-            resolveCoreAndRom(gi);
-            try { Systems.Entry se = Systems.byId(GM[gi][1].toLowerCase(Locale.US)); if (se != null && se.supported()) { java.util.List<File> rl = Systems.scan(se); if (!rl.isEmpty()) { android.content.Intent in = new android.content.Intent(MainActivity.this, EmuActivity.class); in.putExtra("sys", se.id); in.putExtra("rom", rl.get(0).getAbsolutePath()); MainActivity.this.startActivity(in); return; } } } catch (Throwable t) { }
+            stGame = (gi >= 0 && gi < GM.length) ? gi : 0;
+            resolveCoreAndRom(stGame);
             px = sw * 0.2f; py = sh * 0.5f; vx = 0f; vy = 0f;
             freeViewX = 0f; freeViewY = 0f;
             Arrays.fill(ea, false);
             stLives = 3; stScore = 0; stOver = false; stPaused = false;
             spawnT = 0.6f; stTime = 0f; boost = 0f; boostCD = 0f; inv = 0f; hurt = 0f;
-            stTarget = 1f; try { stopAmbientMusic(); } catch (Throwable ignored) { }
+            stTarget = 1f;
+            try { stopAmbientMusic(); } catch (Throwable ignored) { }
             if (!activeRomPath.isEmpty()) {
-                toast(activeCoreLabel, "ROM: " + activeRomPath);
+                toast(activeCoreLabel, "In-Shell ROM: " + activeRomPath);
+            } else {
+                toast(activeCoreLabel, "Running inside shell display");
             }
         }
 
         void closeStage() {
-            stTarget = 0f; try { startAmbientMusic(); } catch (Throwable ignored) { }
+            stTarget = 0f;
+            try { startAmbientMusic(); } catch (Throwable ignored) { }
             freeViewX = 0f; freeViewY = 0f;
-            best[stGame] = Math.max(best[stGame], stScore);
+            if (stGame >= 0 && stGame < best.length) {
+                best[stGame] = Math.max(best[stGame], stScore);
+            }
             save();
             rebuildGames();
         }
 
         void stagePress(int b) {
             if (b == CIR) closeStage();
-            else if (b == STA) { if (stOver) launch(stGame); else stPaused = !stPaused; }
+            else if (b == STA) { if (stOver) { stTarget = 0f; launch(stGame); } else stPaused = !stPaused; }
             else if (b == CRO) {
-                if (stOver) launch(stGame);
+                if (stOver) { stTarget = 0f; launch(stGame); }
                 else if (boostCD <= 0f && !stPaused) { boost = 0.35f; inv = Math.max(inv, 0.35f); boostCD = 1.1f; }
             }
         }
@@ -2118,7 +2000,7 @@ public class MainActivity extends Activity {
         void updateStage(float d0) {
             if (stA < 0.6f || stPaused || stOver || psA > 0.3f) return;
             float spd = spd2 ? 2f : 1f, d = d0 * spd;
-            played[stGame] += d0;
+            if (stGame >= 0 && stGame < played.length) played[stGame] += d0;
             stTime += d;
             float ax = (down[RT] ? 1f : 0f) - (down[LT] ? 1f : 0f) + (Math.abs(lax) > 0.10f ? lax : 0f);
             float ay = (down[DN] ? 1f : 0f) - (down[UP] ? 1f : 0f) + (Math.abs(lay) > 0.10f ? lay : 0f);
@@ -2156,10 +2038,16 @@ public class MainActivity extends Activity {
                 float dx = ex[i] - px, dy = ey[i] - py, rr = (eh[i] ? 2.6f : 2.3f) * u + 2.1f * u;
                 if (dx * dx + dy * dy < rr * rr) {
                     ea[i] = false;
-                    if (!eh[i]) { stScore++; best[stGame] = Math.max(best[stGame], stScore); }
-                    else if (inv <= 0f) {
+                    if (!eh[i]) {
+                        stScore++;
+                        if (stGame >= 0 && stGame < best.length) best[stGame] = Math.max(best[stGame], stScore);
+                    } else if (inv <= 0f) {
                         stLives--; inv = 1.2f; hurt = 0.4f;
-                        if (stLives <= 0) { stOver = true; best[stGame] = Math.max(best[stGame], stScore); save(); }
+                        if (stLives <= 0) {
+                            stOver = true;
+                            if (stGame >= 0 && stGame < best.length) best[stGame] = Math.max(best[stGame], stScore);
+                            save();
+                        }
                     }
                 }
             }
@@ -2455,9 +2343,21 @@ public class MainActivity extends Activity {
                     c.drawRoundRect(rf, 2.6f * u, 2.6f * u, S(focused ? W_HI : 0x66FFFFFF, (focused ? 0.7f : 0.38f) * u));
                     rf2.set(rf.left + 1.6f * u, rf.top + 1.6f * u, rf.right - 1.6f * u, rf.top + h * 0.56f);
                     c.drawRoundRect(rf2, 1.8f * u, 1.8f * u, F(0x24FFFFFF));
-                    if (storeCover == null && !coverTried) { coverTried = true; try { String[] cn = {"store_cover.png", "store_logo.png"}; for (String q : cn) { File cf = new File("/storage/emulated/0/PSP BOY FILES/" + q); if (cf.exists()) { storeCover = android.graphics.BitmapFactory.decodeFile(cf.getAbsolutePath()); if (storeCover != null) break; } } } catch (Throwable ig) { } }
-if (storeCover != null) { c.drawBitmap(storeCover, null, rf2, logoPaint); } else { storeCover = makeStoreCover(); c.drawBitmap(storeCover, null, rf2, logoPaint); }
-                    
+                    if (storeCover == null && !coverTried) {
+                        coverTried = true;
+                        try {
+                            String[] cn = {"store_cover.png", "store_logo.png"};
+                            for (String q : cn) {
+                                File cf = new File("/storage/emulated/0/PSP BOY FILES/" + q);
+                                if (cf.exists()) {
+                                    storeCover = android.graphics.BitmapFactory.decodeFile(cf.getAbsolutePath());
+                                    if (storeCover != null) break;
+                                }
+                            }
+                        } catch (Throwable ig) { }
+                    }
+                    if (storeCover != null) { c.drawBitmap(storeCover, null, rf2, logoPaint); }
+                    else { storeCover = makeStoreCover(); c.drawBitmap(storeCover, null, rf2, logoPaint); }
                     txt(c, "PSP Store", rf.left + 2.0f * u, rf.bottom - 2.6f * u, 3.2f * u, W_HI, true, 0);
                 } else {
                     int gi = gl.get(i - 1);
@@ -2539,8 +2439,20 @@ if (storeCover != null) { c.drawBitmap(storeCover, null, rf2, logoPaint); } else
 
         void drawPspStoreApp(Canvas c) {
             c.drawRect(0f, 0f, sw, sh, F(B_BG));
-            if (storeLogo == null && !logoTried) { logoTried = true; try { File lf = new File("/storage/emulated/0/PSP BOY FILES/store_logo.png"); if (lf.exists()) storeLogo = android.graphics.BitmapFactory.decodeFile(lf.getAbsolutePath()); } catch (Throwable ig) { } }
-if (storeLogo != null) { float lh = 4.6f * u; float lw = lh * storeLogo.getWidth() / storeLogo.getHeight(); c.drawBitmap(storeLogo, null, new android.graphics.RectF(7f * u, 16.5f * u - lh * 0.8f, 7f * u + lw, 16.5f * u + lh * 0.2f), logoPaint); } else { txt(c, "PSP STORE", 7f * u, 16.5f * u, 3.6f * u, W_HI, true, 0); }
+            if (storeLogo == null && !logoTried) {
+                logoTried = true;
+                try {
+                    File lf = new File("/storage/emulated/0/PSP BOY FILES/store_logo.png");
+                    if (lf.exists()) storeLogo = android.graphics.BitmapFactory.decodeFile(lf.getAbsolutePath());
+                } catch (Throwable ig) { }
+            }
+            if (storeLogo != null) {
+                float lh = 4.6f * u;
+                float lw = lh * storeLogo.getWidth() / storeLogo.getHeight();
+                c.drawBitmap(storeLogo, null, new android.graphics.RectF(7f * u, 16.5f * u - lh * 0.8f, 7f * u + lw, 16.5f * u + lh * 0.2f), logoPaint);
+            } else {
+                txt(c, "PSP STORE", 7f * u, 16.5f * u, 3.6f * u, W_HI, true, 0);
+            }
 
             float px0 = 7f * u, py0 = 20.5f * u, ph2 = 5.0f * u;
             for (int i = 0; i < CATS.length; i++) {
@@ -2590,6 +2502,10 @@ if (storeLogo != null) { float lh = 4.6f * u; float lw = lh * storeLogo.getWidth
         }
 
         void drawPreDownloadPage(Canvas c) {
+            if (GM.length == 0) {
+                txt(c, "No games catalog available", sw * 0.5f, 48f * u, 3.6f * u, W_DIM, false, 1);
+                return;
+            }
             int gi = clInt(preDlGame, 0, GM.length - 1);
             c.drawRect(0f, 0f, sw, sh, SH(lg(0f, 0f, sw, sh, 0xFF1A1D24, B_BG)));
 
@@ -2873,7 +2789,7 @@ if (storeLogo != null) { float lh = 4.6f * u; float lw = lh * storeLogo.getWidth
             target.save();
             target.translate(-freeViewX, -freeViewY);
 
-            int gi = stGame;
+            int gi = (stGame >= 0 && stGame < GM.length) ? stGame : 0;
             target.drawRect(-20f * u, -20f * u, sw + 20f * u, sh + 20f * u,
                     SH(lg(0f, 0f, sw, sh, 0xFF1C2029, B_BG)));
             int stars = silentAiTier == 0 ? 20 : (silentAiTier == 1 ? 36 : 56);
@@ -2911,7 +2827,8 @@ if (storeLogo != null) { float lh = 4.6f * u; float lw = lh * storeLogo.getWidth
                 c.drawBitmap(stageBuf, null, rf, bp);
             }
 
-            String hudTop = GM[gi][0] + " \u00B7 " + activeCoreLabel + " \u00B7 " + measFps + " FPS";
+            String gameTitle = (GM.length > 0) ? GM[gi][0] : "PSP Boy";
+            String hudTop = gameTitle + " \u00B7 " + activeCoreLabel + " \u00B7 " + measFps + " FPS";
             txt(c, hudTop, 6f * u, 8.2f * u, 2.85f * u, W_HI, true, 0);
             txt(c, "Score " + stScore, sw - 6f * u - stLives * 4.2f * u - 3f * u, 8.2f * u, 3.4f * u, W_HI, true, 2);
             for (int i = 0; i < 3; i++) {
@@ -2922,8 +2839,9 @@ if (storeLogo != null) { float lh = 4.6f * u; float lw = lh * storeLogo.getWidth
             cue(c, CRO, stOver ? "Retry" : "Boost", cx, sh - 4f * u);
             if (stPaused || stOver) {
                 c.drawRect(0f, 0f, sw, sh, F(0xB0000000));
+                int bestVal = (GM.length > 0) ? best[gi] : 0;
                 txt(c, stOver ? "Stage Over" : "Paused", sw * 0.5f, 46f * u, 8f * u, W_HI, true, 1);
-                txt(c, stOver ? "Score " + stScore + "   Best " + best[gi] : "Press START or PS to resume", sw * 0.5f, 55f * u, 3.6f * u, W_MID, false, 1);
+                txt(c, stOver ? "Score " + stScore + "   Best " + bestVal : "Press START or PS to resume", sw * 0.5f, 55f * u, 3.6f * u, W_MID, false, 1);
             }
         }
 
