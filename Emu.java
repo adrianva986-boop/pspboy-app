@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
+import android.os.Process;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -27,15 +28,15 @@ import java.util.zip.ZipFile;
 public final class Emu {
     private Emu() {}
 
-    private static volatile Throwable loadError;
+    private static volatile String nativeLoadFailure;
     private static volatile boolean nativeReady;
 
     static {
         try {
             System.loadLibrary("pspboy_cores");
             nativeReady = true;
-        } catch (Throwable t) {
-            loadError = t;
+        } catch (UnsatisfiedLinkError | SecurityException e) {
+            nativeLoadFailure = e.toString();
             nativeReady = false;
         }
     }
@@ -100,8 +101,13 @@ public final class Emu {
     }
 
     public static void pause(boolean p) { paused = p; }
-    public static void setInput(int mask, int lx, int ly, int rx, int ry) { nativeSetInput(mask, lx, ly, rx, ry); }
-    public static void setOption(String key, String value) { nativeSetOption(key, value); }
+    public static void setInput(int mask, int lx, int ly, int rx, int ry) {
+        if (nativeReady) nativeSetInput(mask, lx, ly, rx, ry);
+    }
+
+    public static void setOption(String key, String value) {
+        if (nativeReady) nativeSetOption(key, value);
+    }
 
     public static void reset() {
         QUEUE.add(new Runnable() { @Override public void run() { nativeReset(); } });
@@ -146,8 +152,14 @@ public final class Emu {
         Thread audio = null;
         try {
             if (!nativeReady) {
-                String detail = loadError != null ? loadError.toString() : "libpspboy_cores.so not loaded";
-                throw new IllegalStateException("Native library failed: " + detail);
+                String abi = Process.is64Bit() ? "arm64-v8a" : "armeabi-v7a";
+                String installedDir = ctx.getApplicationInfo().nativeLibraryDir;
+                String detail = nativeLoadFailure != null ? nativeLoadFailure : "unknown loader error";
+                throw new IllegalStateException(
+                        "Unable to load emulator bridge libpspboy_cores.so. Expected APK entry "
+                                + "lib/" + abi + "/libpspboy_cores.so (installed under "
+                                + installedDir + "). Rebuild and reinstall an APK for " + abi
+                                + ". Details: " + detail);
             }
             Systems.ensureDirs();
             Systems.Status st = Systems.status(ctx, sys);
