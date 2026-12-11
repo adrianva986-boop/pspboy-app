@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>PSP BOY - GlassDeck OS</title>
+  <style>
+    :root {
+      --bg-midnight: #070911;
+      --glass-surface: rgba(18, 22, 34, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-glow: rgba(0, 240, 255, 0.25);
+      --accent-theme: #00f0ff;
+      --accent-glow: rgba(0, 240, 255, 0.45);
+      --text-main: #f4f7fc;
+      --text-muted: #8b97b0;
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 22px;
+      --font-stack: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.theme-emerald { --accent-theme: #10b981; --accent-glow: rgba(16, 185, 129, 0.45); }
+    body.theme-purple { --accent-theme: #8b5cf6; --accent-glow: rgba(139, 92, 246, 0.45); }
+    body.theme-amber { --accent-theme: #f59e0b; --accent-glow: rgba(245, 158, 11, 0.45); }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #020307;
+      font-family: var(--font-stack);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      overscroll-behavior: none;
+    }
+
+    .shell-container {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      max-width: 1320px;
+      max-height: 580px;
+      background: linear-gradient(145deg, #161b26 0%, #080a10 50%, #10141e 100%);
+      border-radius: 28px;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.9), inset 0 1px 2px rgba(255, 255, 255, 0.12);
+      display: grid;
+      grid-template-rows: 44px 1fr 44px;
+      grid-template-columns: 240px 1fr 240px;
+      padding: 16px 22px;
+      gap: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transform: scale(var(--shell-scale, 1));
+      transform-origin: center center;
+    }
+
+    .shell-top {
+      grid-column: 1 / 4;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 8px;
+      pointer-events: auto;
+    }
+
+    .shoulder-group { display: flex; gap: 12px; }
+
+    .shoulder-btn {
+      width: 60px;
+      height: 26px;
+      background: linear-gradient(180deg, #222a3a 0%, #0e121a 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 13px;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.12);
+      cursor: pointer;
+      touch-action: none;
+      transition: all 0.08s ease;
+    }
+    .shoulder-btn:active, .shoulder-btn.active {
+      background: var(--accent-theme);
+      color: #000;
+      transform: translateY(2px);
+    }
+
+    .shell-logo {
+      letter-spacing: 5px;
+      color: rgba(255, 255, 255, 0.22);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+    }
+
+    .shell-left {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .dpad { position: relative; width: 100px; height: 100px; }
+
+    .dpad-btn {
+      position: absolute;
+      background: linear-gradient(180deg, #1f2736 0%, #0d111a 100%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      touch-action: none;
+    }
+    .dpad-btn:active, .dpad-btn.active { background: var(--accent-theme); color: #000; }
+    .dpad-up { top: 0; left: 32px; width: 36px; height: 36px; border-radius: 6px 6px 2px 2px; }
+    .dpad-down { bottom: 0; left: 32px; width: 36px; height: 36px; border-radius: 2px 2px 6px 6px; }
+    .dpad-left { top: 32px; left: 0; width: 36px; height: 36px; border-radius: 6px 2px 2px 6px; }
+    .dpad-right { top: 32px; right: 0; width: 36px; height: 36px; border-radius: 2px 6px 6px 2px; }
+    .dpad-center { top: 32px; left: 32px; width: 36px; height: 36px; background: #131824; }
+
+    .analog-container {
+      position: relative;
+      width: 82px;
+      height: 82px;
+      background: radial-gradient(circle, #090c14 0%, #141a26 75%);
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 6px 14px rgba(0,0,0,0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    .analog-thumb {
+      width: 56px;
+      height: 56px;
+      background: linear-gradient(135deg, #232d3f 0%, #111622 100%);
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      pointer-events: none;
+    }
+
+    .shell-screen-bezel {
+      background: #030407;
+      border-radius: 16px;
+      border: 2px solid #1a2232;
+      box-shadow: inset 0 12px 35px rgba(0,0,0,0.95), 0 0 30px rgba(0,0,0,0.7);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      pointer-events: none;
+    }
+
+    .shell-right {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .face-buttons { position: relative; width: 100px; height: 100px; }
+
+    .face-btn {
+      position: absolute;
+      width: 32px;
+      height: 32px;
+      background: linear-gradient(180deg, #1f2736 0%, #0d111a 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      touch-action: none;
+    }
+    .face-btn:active, .face-btn.active { background: var(--accent-theme); color: #000; }
+    .btn-triangle { top: 0; left: 34px; }
+    .btn-circle { top: 34px; right: 0; }
+    .btn-cross { bottom: 0; left: 34px; }
+    .btn-square { top: 34px; left: 0; }
+
+    .shell-bottom {
+      grid-column: 1 / 4;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .pill-btn {
+      padding: 7px 18px;
+      background: linear-gradient(180deg, #1f2736 0%, #0d111a 100%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+      touch-action: none;
+      transition: all 0.08s ease;
+    }
+    .pill-btn:active, .pill-btn.active {
+      background: var(--accent-theme);
+      color: #000;
+      border-color: var(--accent-theme);
+      box-shadow: 0 0 14px var(--accent-glow);
+    }
+
+    .os-container {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 35% 25%, #131a2b 0%, #070911 75%);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      color: #f4f7fc;
+      pointer-events: none;
+    }
+
+    .os-topbar {
+      height: 54px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--glass-border);
+      background: var(--glass-surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    .os-nav-tabs { display: flex; gap: 26px; }
+
+    .os-nav-tab {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 4px 0;
+      position: relative;
+    }
+    .os-nav-tab.active { color: #fff; }
+    .os-nav-tab.active::after {
+      content: '';
+      position: absolute;
+      bottom: -15px;
+      left: 0; right: 0;
+      height: 3px;
+      background: var(--accent-theme);
+      border-radius: 2px;
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .os-status-area { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--text-muted); }
+    .profile-pill { background: rgba(255,255,255,0.08); border: 1px solid var(--glass-border); padding: 3px 10px; border-radius: 16px; color: #fff; font-size: 11px; font-weight: 600; }
+
+    .os-views { flex: 1; position: relative; overflow: hidden; }
+    .view-page { position: absolute; top: 0; left: 0; right: 0; bottom: 0; padding: 24px; display: flex; flex-direction: column; opacity: 0; transition: opacity 0.2s; overflow-y: auto; }
+    .view-page.active { opacity: 1; }
+
+    .home-dashboard { display: flex; flex-direction: column; gap: 20px; }
+    .tiles-row { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+    .tiles-row::-webkit-scrollbar { display: none; }
+
+    .game-tile {
+      min-width: 130px; height: 130px;
+      background: var(--glass-surface);
+      border-radius: var(--radius-md);
+      border: 2px solid transparent;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      position: relative; overflow: hidden;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .game-tile.store-tile .tile-content { background: linear-gradient(135deg, rgba(0,240,255,0.25), rgba(139,92,246,0.25)); }
+    .tile-content { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 10px; width: 100%; height: 100%; }
+    .game-tile.focused { border-color: var(--accent-theme); transform: scale(1.06); box-shadow: 0 10px 30px var(--accent-glow); }
+
+    .tile-title-info h2 { font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+    .tile-title-info p { font-size: 12px; color: var(--text-muted); }
+    .section-title { font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px; }
+
+    .os-hint-bar {
+      height: 40px; background: rgba(7, 10, 17, 0.9);
+      border-top: 1px solid var(--glass-border);
+      display: flex; align-items: center; padding: 0 24px; gap: 20px; font-size: 11px; color: var(--text-muted);
+    }
+    .hint-item { display: flex; align-items: center; gap: 6px; }
+    .hint-badge { background: rgba(255,255,255,0.12); border-radius: 4px; padding: 2px 6px; font-weight: 700; color: #fff; font-size: 10px; }
+
+    .library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 14px; padding-bottom: 16px; }
+    .library-filter-bar { display: flex; gap: 10px; margin-bottom: 14px; }
+    .filter-pill { padding: 5px 12px; background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: 16px; font-size: 11px; font-weight: 600; color: var(--text-muted); }
+    .filter-pill.active { background: var(--accent-theme); color: #000; border-color: var(--accent-theme); }
+
+    .store-catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; padding-bottom: 16px; }
+    .store-card { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--radius-md); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .store-card h3 { font-size: 15px; font-weight: 700; color: #fff; }
+    .store-card p { font-size: 11px; color: var(--text-muted); }
+    .action-btn { padding: 7px 14px; background: var(--accent-theme); border: none; border-radius: 6px; color: #000; font-weight: 700; font-size: 11px; }
+
+    .settings-container { display: flex; height: 100%; gap: 20px; }
+    .settings-sidebar { width: 200px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--glass-border); padding-right: 14px; }
+    .settings-cat-item { padding: 9px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .settings-cat-item.active { background: rgba(255,255,255,0.1); color: #fff; }
+    .settings-content-panel { flex: 1; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; padding-right: 6px; }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; background: var(--glass-surface); border: 1px solid var(--glass-border); padding: 12px 16px; border-radius: var(--radius-sm); }
+    .setting-row label { font-size: 13px; font-weight: 600; color: #fff; }
+    .setting-row select, .setting-row input[type="checkbox"] { padding: 5px 10px; background: #0c101a; border: 1px solid var(--glass-border); border-radius: 6px; color: #fff; font-size: 12px; }
+
+    .dialog-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(3,5,10,0.85); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 200; }
+    .dialog-overlay.active { display: flex; }
+    .glass-dialog { background: rgba(20,26,40,0.92); border: 1px solid var(--accent-theme); padding: 24px; border-radius: var(--radius-lg); width: 380px; display: flex; flex-direction: column; gap: 16px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.9); }
+    .glass-dialog h3 { font-size: 18px; color: #fff; }
+    .glass-dialog p { font-size: 13px; color: var(--text-muted); }
+    .dialog-buttons { display: flex; gap: 12px; justify-content: center; margin-top: 8px; }
+    .dialog-btn { padding: 8px 20px; border-radius: 8px; font-weight: 700; font-size: 12px; border: 1px solid var(--glass-border); background: var(--glass-surface); color: var(--text-muted); }
+    .dialog-btn.focused { background: var(--accent-theme); color: #000; border-color: var(--accent-theme); }
+
+    .emulator-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #020306; z-index: 100; display: none; flex-direction: column; align-items: center; justify-content: center; }
+    .emulator-overlay.active { display: flex; }
+    #emulator-canvas { width: 100%; height: 100%; object-fit: contain; background: #000; }
+    .emu-pause-menu { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(14,18,28,0.95); border: 1px solid var(--accent-theme); padding: 26px; border-radius: var(--radius-lg); display: none; flex-direction: column; gap: 14px; min-width: 300px; text-align: center; z-index: 110; }
+    .emu-pause-menu.active { display: flex; }
+    .emu-pause-menu h2 { font-size: 20px; color: #fff; }
+    .menu-btn { padding: 10px; background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: 8px; color: var(--text-muted); font-weight: 600; font-size: 13px; }
+    .menu-btn.focused { background: var(--accent-theme); color: #000; border-color: var(--accent-theme); }
+
+    .toast {
+      position: absolute; top: 16px; left: 50%; transform: translateX(-50%) translateY(-50px);
+      background: rgba(0,240,255,0.92); color: #000; padding: 8px 22px; border-radius: 18px; font-weight: 700; font-size: 12px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.7); transition: transform 0.25s ease, opacity 0.25s ease; opacity: 0; pointer-events: none; z-index: 1000;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast">Notification</div>
+  <div class="shell-container" id="shell-container">
+    <div class="shell-top">
+      <div class="shoulder-group">
+        <button class="shoulder-btn" id="btn-l2" data-key="l2">L2</button>
+        <button class="shoulder-btn" id="btn-l1" data-key="l1">L1</button>
+      </div>
+      <div class="shell-logo">PSP BOY</div>
+      <div class="shoulder-group">
+        <button class="shoulder-btn" id="btn-r1" data-key="r1">R1</button>
+        <button class="shoulder-btn" id="btn-r2" data-key="r2">R2</button>
+      </div>
+    </div>
+
+    <div class="shell-left">
+      <div class="dpad">
+        <div class="dpad-btn dpad-up" data-key="up">▲</div>
+        <div class="dpad-btn dpad-down" data-key="down">▼</div>
+        <div class="dpad-btn dpad-left" data-key="left">◀</div>
+        <div class="dpad-btn dpad-right" data-key="right">▶</div>
+        <div class="dpad-center"></div>
+      </div>
+      <div class="analog-container" id="left-stick-area">
+        <div class="analog-thumb" id="left-thumb"></div>
+      </div>
+    </div>
+
+    <div class="shell-screen-bezel">
+      <div class="os-container">
+        <div class="os-topbar">
+          <div class="os-nav-tabs">
+            <div class="os-nav-tab active" data-view="games-view">Games</div>
+            <div class="os-nav-tab" data-view="library-view">Library</div>
+            <div class="os-nav-tab" data-view="media-view">Media</div>
+            <div class="os-nav-tab" data-view="settings-view">Settings</div>
+          </div>
+          <div class="os-status-area">
+            <span id="fps-display">60 FPS</span>
+            <span>·</span>
+            <span id="clock-display">12:00</span>
+            <div class="profile-pill" id="profile-pill">
+              <span>Guest [Tri]</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="os-views">
+          <div class="view-page active" id="games-view">
+            <div class="home-dashboard">
+              <div class="hero-section">
+                <div class="tiles-row" id="home-tiles-row">
+                  <div class="game-tile store-tile focused" data-action="open-store">
+                    <div class="tile-content">
+                      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+                      <span style="font-weight: 700; font-size: 13px;">GlassStore</span>
+                    </div>
+                  </div>
+                  <div class="game-tile" data-game="40Wide Routine" data-cat="gb">
+                    <div class="tile-content">
+                      <span style="font-size: 10px; color: var(--text-muted); font-weight: 700;">GBC</span>
+                      <span style="font-weight: 700; font-size: 12px;">40Wide Routine</span>
+                    </div>
+                  </div>
+                  <div class="game-tile" data-game="CatMario-GB" data-cat="gb">
+                    <div class="tile-content">
+                      <span style="font-size: 10px; color: var(--text-muted); font-weight: 700;">GBC</span>
+                      <span style="font-weight: 700; font-size: 12px;">CatMario-GB</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tile-title-info" id="selected-tile-info">
+                <h2 id="tile-main-title">GlassStore</h2>
+                <p id="tile-sub-title">Browse and download retro homebrew & indie titles</p>
+              </div>
+
+              <div>
+                <div class="section-title">Shortcuts</div>
+                <div class="tiles-row">
+                  <div class="game-tile" data-target-view="library-view">
+                    <div class="tile-content">
+                      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                      <span style="font-weight: 600; font-size: 11px;">Library</span>
+                    </div>
+                  </div>
+                  <div class="game-tile" data-target-view="settings-view">
+                    <div class="tile-content">
+                      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06-.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                      <span style="font-weight: 600; font-size: 11px;">Settings</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="view-page" id="library-view">
+            <div class="library-filter-bar">
+              <div class="filter-pill active" data-filter="all">All</div>
+              <div class="filter-pill" data-filter="ps1">PS1</div>
+              <div class="filter-pill" data-filter="gba">GBA</div>
+              <div class="filter-pill" data-filter="nes">NES</div>
+              <div class="filter-pill" data-filter="gb">GB/GBC</div>
+            </div>
+            <div class="library-grid" id="library-grid"></div>
+          </div>
+
+          <div class="view-page" id="media-view">
+            <h2 style="font-size: 20px; font-weight: 700; margin-bottom: 12px;">Media & Captures</h2>
+            <p style="color: var(--text-muted); margin-bottom: 20px; font-size: 12px;">Review captured screenshots and audio logs.</p>
+            <div class="store-catalog" id="media-catalog">
+              <div class="store-card">
+                <h3>OST Chimes</h3>
+                <p>Classic sound chip arrangements.</p>
+                <button class="action-btn" onclick="playAudioChime()">Play Sample</button>
+              </div>
+              <div class="store-card">
+                <h3>Screenshots</h3>
+                <p>Saved gameplay moments via CAP button.</p>
+                <button class="action-btn" onclick="showToast('No screenshots captured yet')">View Gallery</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="view-page" id="settings-view">
+            <div class="settings-container">
+              <div class="settings-sidebar">
+                <div class="settings-cat-item active" data-sec="sec-appearance">Theme & Accent</div>
+                <div class="settings-cat-item" data-sec="sec-audio">Audio & Sound</div>
+                <div class="settings-cat-item" data-sec="sec-system">System & FPS</div>
+                <div class="settings-cat-item" data-sec="sec-import">Import ROM</div>
+              </div>
+              <div class="settings-content-panel" id="settings-content-panel"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="os-hint-bar">
+          <div class="hint-item"><span class="hint-badge">✕</span> <span id="hint-action-text">Open</span></div>
+          <div class="hint-item"><span class="hint-badge">△</span> <span id="hint-profile-text">Switch Account</span></div>
+          <div class="hint-item"><span class="hint-badge">□</span> Delete</div>
+          <div class="hint-item"><span class="hint-badge">PS</span> Guide / Pause</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shell-right">
+      <div class="face-buttons">
+        <button class="face-btn btn-triangle" data-key="triangle">△</button>
+        <button class="face-btn btn-circle" data-key="circle">○</button>
+        <button class="face-btn btn-cross" data-key="cross">✕</button>
+        <button class="face-btn btn-square" data-key="square">□</button>
+      </div>
+      <div class="analog-container" id="right-stick-area">
+        <div class="analog-thumb" id="right-thumb"></div>
+      </div>
+    </div>
+
+    <div class="shell-bottom">
+      <button class="pill-btn" data-key="select">SELECT</button>
+      <button class="pill-btn" data-key="cap">CAP</button>
+      <button class="pill-btn" data-key="ps">PS</button>
+      <button class="pill-btn active" data-key="2x">2X</button>
+      <button class="pill-btn" data-key="start">START</button>
+    </div>
+  </div>
+
+  <div class="dialog-overlay" id="delete-dialog">
+    <div class="glass-dialog">
+      <h3 id="dialog-title">Delete Game?</h3>
+      <p id="dialog-desc">This removes the game from the current profile's library.</p>
+      <div class="dialog-buttons">
+        <button class="dialog-btn focused" id="dialog-btn-del">✕ Delete</button>
+        <button class="dialog-btn" id="dialog-btn-cancel">○ Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="emulator-overlay" id="emulator-overlay">
+    <canvas id="emulator-canvas" width="640" height="360"></canvas>
+    <div class="emu-pause-menu" id="emu-pause-menu">
+      <h2 id="emu-title">Game Paused</h2>
+      <button class="menu-btn focused" id="emu-resume">Resume Game</button>
+      <button class="menu-btn" id="emu-restart">Restart Game</button>
+      <button class="menu-btn" id="emu-exit">Exit to OS</button>
+    </div>
+  </div>
+
+  <input type="file" id="rom-file-input" accept=".gb,.gbc,.gba,.nes,.bin,.iso,.zip,.sfc,.smc,.md,.gen,.7z" style="display:none">
+
+  <script>
+    function updateShellScale() {
+      const container = document.getElementById('shell-container');
+      const scale = Math.min(window.innerWidth / 1020, window.innerHeight / 460, 1.3);
+      container.style.setProperty('--shell-scale', scale);
+    }
+    window.addEventListener('resize', updateShellScale);
+    updateShellScale();
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2500);
+      try { if (window.PSPBoyNative) window.PSPBoyNative.showToast(msg); } catch(e) {}
+    }
+
+    function triggerVibrate() {
+      try { if (window.PSPBoyNative) window.PSPBoyNative.vibrate(25); else if (navigator.vibrate) navigator.vibrate(25); } catch(e) {}
+    }
+
+    let userInteracted = false, audioCtx = null, soundEnabled = true;
+    function unlockAudio() {
+      if (!userInteracted) {
+        userInteracted = true;
+        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch(e) {}
+      }
+    }
+    function playBeep(freq = 440, type = 'sine', duration = 0.08) {
+      if (!soundEnabled || !audioCtx) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = type; osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + duration);
+      } catch(e) {}
+    }
+    function playAudioChime() { unlockAudio(); playBeep(523.25, 'sine', 0.2); setTimeout(() => playBeep(659.25, 'sine', 0.2), 120); setTimeout(() => playBeep(783.99, 'sine', 0.3), 240); showToast("Playing Audio Chime"); }
+    ['pointerdown', 'keydown', 'touchstart', 'mousedown'].forEach(ev => window.addEventListener(ev, unlockAudio, { once: true }));
+
+    let profiles = ['Guest', 'Player 2', 'RetroMaster'], currentProfileIdx = 0;
+    let currentTheme = localStorage.getItem('glass_theme') || 'default', activeSection = 'sec-appearance';
+    function getStorageKey() { return `glass_library_${profiles[currentProfileIdx]}`; }
+    let installedGames = JSON.parse(localStorage.getItem(getStorageKey()) || JSON.stringify([
+      { id: 'g-1', title: '40Wide Routine', category: 'gb', desc: 'Classic Game Boy platformer' },
+      { id: 'g-2', title: 'CatMario-GB', category: 'gb', desc: 'Challenging troll platformer' }
+    ]));
+    function saveLibrary() { localStorage.setItem(getStorageKey(), JSON.stringify(installedGames)); }
+
+    const views = ['games-view', 'library-view', 'media-view', 'settings-view'];
+    let currentViewIdx = 0;
+    function switchView(idx) {
+      currentViewIdx = (idx + views.length) % views.length;
+      const vId = views[currentViewIdx];
+      document.querySelectorAll('.os-nav-tab').forEach((tab, i) => tab.classList.toggle('active', i === currentViewIdx));
+      document.querySelectorAll('.view-page').forEach(page => page.classList.toggle('active', page.id === vId));
+      playBeep(320, 'triangle', 0.05);
+      if (vId === 'library-view') renderLibrary();
+      if (vId === 'settings-view') renderSettings(activeSection);
+    }
+
+    let focusState = { homeIndex: 0, libraryIndex: 0, settingsIndex: 0, dialogChoice: 0, pauseIndex: 0 };
+    function updateFocus() {
+      document.querySelectorAll('.game-tile, .filter-pill, .settings-cat-item, .dialog-btn, .menu-btn').forEach(el => el.classList.remove('focused'));
+      if (currentViewIdx === 0) {
+        const tiles = document.querySelectorAll('#games-view .game-tile');
+        if (tiles.length > 0) {
+          focusState.homeIndex = Math.max(0, Math.min(focusState.homeIndex, tiles.length - 1));
+          const t = tiles[focusState.homeIndex];
+          t.classList.add('focused');
+          t.scrollIntoView({ behavior: 'smooth', inline: 'center' });
+          document.getElementById('tile-main-title').textContent = t.getAttribute('data-game') || (t.getAttribute('data-action') === 'open-store' ? 'GlassStore' : 'Shortcut');
+          document.getElementById('tile-sub-title').textContent = t.getAttribute('data-action') === 'open-store' ? 'Browse and download retro homebrew & indie titles' : `Installed in ${profiles[currentProfileIdx]}'s Library`;
+        }
+      } else if (currentViewIdx === 1) {
+        const items = document.querySelectorAll('#library-grid .game-tile, #library-grid .store-card');
+        if (items.length > 0) {
+          focusState.libraryIndex = Math.max(0, Math.min(focusState.libraryIndex, items.length - 1));
+          items[focusState.libraryIndex].classList.add('focused');
+        }
+      } else if (currentViewIdx === 3) {
+        const cats = document.querySelectorAll('.settings-cat-item');
+        if (cats.length > 0) {
+          focusState.settingsIndex = Math.max(0, Math.min(focusState.settingsIndex, cats.length - 1));
+          cats[focusState.settingsIndex].classList.add('focused');
+        }
+      }
+    }
+
+    const catalogData = [
+      { id: 'c-1', title: 'Chrono Trigger X', category: 'ps1', desc: 'Legendary JRPG masterpiece' },
+      { id: 'c-2', title: 'Metroid Zero GBA', category: 'gba', desc: 'Action exploration adventure' },
+      { id: 'c-3', title: 'Super Mario Bros NES', category: 'nes', desc: 'The iconic platformer classic' },
+      { id: 'c-4', title: 'Tetris DX Plus', category: 'gb', desc: 'Timeless puzzle action' }
+    ];
+
+    function renderLibrary(filter = 'all') {
+      const grid = document.getElementById('library-grid');
+      grid.innerHTML = '';
+      const list = filter === 'all' ? installedGames : installedGames.filter(g => g.category === filter);
+      if (list.length === 0) {
+        grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 30px;">No games found. Press Triangle to switch profile or import ROMs.</div>`;
+        return;
+      }
+      list.forEach(game => {
+        const div = document.createElement('div');
+        div.className = 'game-tile';
+        div.innerHTML = `<div class="tile-content"><span style="font-size: 10px; color: var(--accent-theme); font-weight: 700; text-transform: uppercase;">${game.category}</span><span style="font-weight: 700; font-size: 12px; text-align: center;">${game.title}</span></div>`;
+        div.addEventListener('click', () => launchGame(game.title));
+        grid.appendChild(div);
+      });
+      updateFocus();
+    }
+
+    function renderStore() {
+      const grid = document.getElementById('library-grid');
+      grid.innerHTML = `<div style="grid-column: 1/-1; font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 8px;">GlassStore - Available Catalog</div>`;
+      const wrap = document.createElement('div');
+      wrap.className = 'store-catalog';
+      catalogData.forEach(game => {
+        const isInstalled = installedGames.some(g => g.title === game.title);
+        const card = document.createElement('div');
+        card.className = 'store-card';
+        card.innerHTML = `<span style="font-size: 10px; font-weight: 700; color: var(--accent-theme); text-transform: uppercase;">${game.category}</span><h3>${game.title}</h3><p>${game.desc}</p><button class="action-btn ${isInstalled ? 'installed' : ''}" onclick="installCatalogGame('${game.title}', '${game.category}', '${game.desc}')">${isInstalled ? 'Installed' : 'Download'}</button>`;
+        wrap.appendChild(card);
+      });
+      grid.appendChild(wrap);
+    }
+
+    window.installCatalogGame = function(title, cat, desc) {
+      unlockAudio();
+      if (!installedGames.some(g => g.title === title)) {
+        installedGames.push({ id: 'g-' + Date.now(), title, category: cat, desc });
+        saveStateAndRefresh();
+        playBeep(880, 'sine', 0.15);
+        showToast(`Downloaded ${title}!`);
+      } else {
+        showToast(`${title} is already installed.`);
+      }
+    };
+
+    function saveStateAndRefresh() {
+      saveLibrary();
+      const row = document.getElementById('home-tiles-row');
+      row.innerHTML = `<div class="game-tile store-tile" data-action="open-store"><div class="tile-content"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg><span style="font-weight: 700; font-size: 13px;">GlassStore</span></div></div>`;
+      installedGames.forEach(g => {
+        const t = document.createElement('div');
+        t.className = 'game-tile';
+        t.setAttribute('data-game', g.title);
+        t.setAttribute('data-cat', g.category);
+        t.innerHTML = `<div class="tile-content"><span style="font-size: 10px; color: var(--text-muted); font-weight: 700;">${g.category.toUpperCase()}</span><span style="font-weight: 700; font-size: 12px;">${g.title}</span></div>`;
+        row.appendChild(t);
+      });
+      updateFocus();
+    }
+
+    const SETTINGS_SECTIONS = {
+      'sec-appearance': `<h3 style="font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 6px;">Theme & Accent</h3><p style="color: var(--text-muted); font-size: 12px; margin-bottom: 14px;">Choose your accent color profile.</p><div class="setting-row"><label for="theme-select">Accent Theme</label><select id="theme-select" onchange="changeTheme(this.value)"><option value="default" ${currentTheme === 'default' ? 'selected' : ''}>Cyber Cyan</option><option value="emerald" ${currentTheme === 'emerald' ? 'selected' : ''}>Matrix Emerald</option><option value="purple" ${currentTheme === 'purple' ? 'selected' : ''}>Neon Purple</option><option value="amber" ${currentTheme === 'amber' ? 'selected' : ''}>Solar Amber</option></select></div>`,
+      'sec-audio': `<h3 style="font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 6px;">Audio & Sound</h3><p style="color: var(--text-muted); font-size: 12px; margin-bottom: 14px;">Configure UI feedback chimes.</p><div class="setting-row"><label for="sound-checkbox">Enable UI Sound Effects</label><input type="checkbox" id="sound-checkbox" ${soundEnabled ? 'checked' : ''} onchange="toggleSound(this.checked)"></div>`,
+      'sec-system': `<h3 style="font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 6px;">System & FPS</h3><p style="color: var(--text-muted); font-size: 12px; margin-bottom: 14px;">Real-time performance metrics.</p><div class="setting-row"><label for="fps-checkbox">Live FPS Counter</label><input type="checkbox" id="fps-checkbox" checked disabled></div>`,
+      'sec-import': `<h3 style="font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 6px;">Import ROM / Game</h3><p style="color: var(--text-muted); font-size: 12px; margin-bottom: 14px;">Select ROM files from device storage.</p><div class="setting-row"><label for="import-btn">File Picker Bridge</label><button id="import-btn" class="action-btn" onclick="triggerFileImport()">Browse ROMs</button></div>`
+    };
+
+    function renderSettings(secId) {
+      activeSection = secId;
+      document.querySelectorAll('.settings-cat-item').forEach((item, idx) => {
+        if (item.getAttribute('data-sec') === secId) { item.classList.add('active'); focusState.settingsIndex = idx; }
+        else item.classList.remove('active');
+      });
+      document.getElementById('settings-content-panel').innerHTML = SETTINGS_SECTIONS[secId] || '';
+    }
+
+    window.changeTheme = function(val) { currentTheme = val; document.body.className = val === 'default' ? '' : `theme-${val}`; localStorage.setItem('glass_theme', val); playBeep(600, 'sine', 0.1); showToast(`Theme updated: ${val}`); };
+    window.toggleSound = function(val) { soundEnabled = val; playBeep(700, 'sine', 0.1); showToast(`Sound effects ${val ? 'enabled' : 'disabled'}`); };
+    window.triggerFileImport = function() {
+      unlockAudio();
+      try { if (window.PSPBoyNative && window.PSPBoyNative.triggerFilePicker) window.PSPBoyNative.triggerFilePicker(); else document.getElementById('rom-file-input').click(); }
+      catch(e) { document.getElementById('rom-file-input').click(); }
+    };
+
+    document.getElementById('rom-file-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        const title = file.name.replace(/\.[^/.]+$/, "");
+        const ext = file.name.split('.').pop().toLowerCase();
+        let cat = 'gb';
+        if (['ps1', 'bin', 'iso'].includes(ext)) cat = 'ps1';
+        else if (['gba'].includes(ext)) cat = 'gba';
+        else if (['nes'].includes(ext)) cat = 'nes';
+        installedGames.push({ id: 'rom-' + Date.now(), title, category: cat, desc: 'Imported user ROM' });
+        saveStateAndRefresh();
+        showToast(`Successfully imported ${file.name}`);
+      }
+    });
+
+    let emulatorRunning = false, emuAnim = null, currentGameTitle = '', lastFrameTime = performance.now(), frameCount = 0, measuredFps = 60;
+    function launchGame(title) {
+      unlockAudio();
+      currentGameTitle = title;
+      document.getElementById('emu-title').textContent = title;
+      document.getElementById('emulator-overlay').classList.add('active');
+      emulatorRunning = true;
+      focusState.pauseIndex = 0;
+      runEmulatorLoop();
+      showToast(`Booting ${title}...`);
+    }
+
+    function exitEmulator() {
+      emulatorRunning = false;
+      if (emuAnim) cancelAnimationFrame(emuAnim);
+      document.getElementById('emulator-overlay').classList.remove('active');
+      document.getElementById('emu-pause-menu').classList.remove('active');
+      showToast('Exited to GlassDeck OS');
+    }
+
+    function runEmulatorLoop() {
+      const canvas = document.getElementById('emulator-canvas'), ctx = canvas.getContext('2d');
+      let px = 320, py = 180, score = 0;
+      function render(now) {
+        if (!emulatorRunning) return;
+        frameCount++;
+        if (now - lastFrameTime >= 500) {
+          measuredFps = Math.round((frameCount * 1000) / (now - lastFrameTime));
+          document.getElementById('fps-display').textContent = `${measuredFps} FPS`;
+          frameCount = 0; lastFrameTime = now;
+        }
+        ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = 'rgba(255,255,255,0.03)'; ctx.lineWidth = 1;
+        for (let x = 0; x < canvas.width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+        for (let y = 0; y < canvas.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--accent-theme') || '#00f0ff';
+        ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif';
+        ctx.fillText(`Core: ${currentGameTitle}`, 24, 32); ctx.fillText(`Score: ${score}`, 24, 58);
+        ctx.font = '12px sans-serif'; ctx.fillStyle = '#8b97b0';
+        ctx.fillText('Press PS to open pause menu · Use D-Pad to move', 24, canvas.height - 20);
+        emuAnim = requestAnimationFrame(render);
+      }
+      lastFrameTime = performance.now();
+      emuAnim = requestAnimationFrame(render);
+    }
+
+    function handleButtonAction(action, isDown) {
+      if (!isDown) return;
+      unlockAudio(); triggerVibrate(); playBeep(480, 'sine', 0.05);
+
+      if (emulatorRunning) {
+        const pauseActive = document.getElementById('emu-pause-menu').classList.contains('active');
+        if (action === 'ps' || action === 'start') {
+          const menu = document.getElementById('emu-pause-menu');
+          menu.classList.toggle('active');
+          return;
+        }
+        if (pauseActive) {
+          const btns = document.querySelectorAll('#emu-pause-menu .menu-btn');
+          if (action === 'up' || action === 'down') {
+            focusState.pauseIndex = action === 'up' ? 0 : Math.min(2, focusState.pauseIndex + 1);
+            btns.forEach((b, i) => b.classList.toggle('focused', i === focusState.pauseIndex));
+          } else if (action === 'cross' || action === 'start') {
+            if (focusState.pauseIndex === 0) { document.getElementById('emu-pause-menu').classList.remove('active'); }
+            else if (focusState.pauseIndex === 1) { document.getElementById('emu-pause-menu').classList.remove('active'); showToast('Game restarted'); }
+            else if (focusState.pauseIndex === 2) { exitEmulator(); }
+          }
+        }
+        return;
+      }
+
+      const deleteDialogActive = document.getElementById('delete-dialog').classList.contains('active');
+      if (deleteDialogActive) {
+        if (action === 'left' || action === 'right') {
+          focusState.dialogChoice = focusState.dialogChoice === 0 ? 1 : 0;
+          document.getElementById('dialog-btn-del').classList.toggle('focused', focusState.dialogChoice === 0);
+          document.getElementById('dialog-btn-cancel').classList.toggle('focused', focusState.dialogChoice === 1);
+        } else if (action === 'cross') {
+          if (focusState.dialogChoice === 0) confirmDeleteGame(); else closeDeleteDialog();
+        } else if (action === 'circle') { closeDeleteDialog(); }
+        return;
+      }
+
+      if (action === 'l1') switchView(currentViewIdx - 1);
+      else if (action === 'r1') switchView(currentViewIdx + 1);
+      else if (action === 'triangle') {
+        currentProfileIdx = (currentProfileIdx + 1) % profiles.length;
+        document.getElementById('profile-pill').querySelector('span').textContent = `${profiles[currentProfileIdx]} [Tri]`;
+        document.getElementById('hint-profile-text').textContent = profiles[currentProfileIdx];
+        installedGames = JSON.parse(localStorage.getItem(getStorageKey()) || '[]');
+        saveStateAndRefresh();
+        showToast(`Switched profile to ${profiles[currentProfileIdx]}`);
+      } else if (action === 'square') {
+        if ((currentViewIdx === 0 && focusState.homeIndex > 0) || currentViewIdx === 1) openDeleteDialog();
+      } else if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
+        if (currentViewIdx === 0) {
+          const tiles = document.querySelectorAll('#games-view .game-tile');
+          if (action === 'left') focusState.homeIndex = Math.max(0, focusState.homeIndex - 1);
+          if (action === 'right') focusState.homeIndex = Math.min(tiles.length - 1, focusState.homeIndex + 1);
+          updateFocus();
+        } else if (currentViewIdx === 1) {
+          const items = document.querySelectorAll('#library-grid .game-tile');
+          if (action === 'left' && focusState.libraryIndex > 0) focusState.libraryIndex--;
+          if (action === 'right' && focusState.libraryIndex < items.length - 1) focusState.libraryIndex++;
+          updateFocus();
+        } else if (currentViewIdx === 3) {
+          const cats = document.querySelectorAll('.settings-cat-item');
+          if (action === 'up' && focusState.settingsIndex > 0) focusState.settingsIndex--;
+          if (action === 'down' && focusState.settingsIndex < cats.length - 1) focusState.settingsIndex++;
+          renderSettings(cats[focusState.settingsIndex].getAttribute('data-sec'));
+        }
+      } else if (action === 'cross' || action === 'start') {
+        if (currentViewIdx === 0) {
+          const tiles = document.querySelectorAll('#games-view .game-tile'), t = tiles[focusState.homeIndex];
+          if (t) {
+            if (t.getAttribute('data-action') === 'open-store') { switchView(1); renderStore(); }
+            else if (t.getAttribute('data-target-view')) { switchView(views.indexOf(t.getAttribute('data-target-view'))); }
+            else if (t.getAttribute('data-game')) { launchGame(t.getAttribute('data-game')); }
+          }
+        } else if (currentViewIdx === 1) {
+          const items = document.querySelectorAll('#library-grid .game-tile'), t = items[focusState.libraryIndex];
+          if (t && t.getAttribute('data-game')) launchGame(t.getAttribute('data-game'));
+        }
+      }
+    }
+
+    let pendingDeleteGameTitle = '';
+    function openDeleteDialog() {
+      let title = '';
+      if (currentViewIdx === 0) {
+        const tiles = document.querySelectorAll('#games-view .game-tile'), t = tiles[focusState.homeIndex];
+        if (t) title = t.getAttribute('data-game');
+      } else if (currentViewIdx === 1) {
+        const items = document.querySelectorAll('#library-grid .game-tile'), t = items[focusState.libraryIndex];
+        if (t) title = t.getAttribute('data-game');
+      }
+      if (!title) return;
+      pendingDeleteGameTitle = title;
+      document.getElementById('dialog-desc').textContent = `Remove "${title}" from ${profiles[currentProfileIdx]}'s Library?`;
+      document.getElementById('delete-dialog').classList.add('active');
+      focusState.dialogChoice = 0;
+      document.getElementById('dialog-btn-del').classList.add('focused');
+      document.getElementById('dialog-btn-cancel').classList.remove('focused');
+    }
+    function closeDeleteDialog() { document.getElementById('delete-dialog').classList.remove('active'); pendingDeleteGameTitle = ''; }
+    function confirmDeleteGame() {
+      if (!pendingDeleteGameTitle) return;
+      installedGames = installedGames.filter(g => g.title !== pendingDeleteGameTitle);
+      saveStateAndRefresh();
+      showToast(`Deleted ${pendingDeleteGameTitle}`);
+      closeDeleteDialog();
+      if (focusState.homeIndex > 0) focusState.homeIndex--;
+      updateFocus();
+    }
+
+    document.querySelectorAll('[data-key], .shoulder-btn, .face-btn, .pill-btn, .dpad-btn').forEach(btn => {
+      const key = btn.getAttribute('data-key') || btn.textContent.trim().toLowerCase();
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); btn.setPointerCapture(e.pointerId); btn.classList.add('active'); handleButtonAction(key, true); });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, () => btn.classList.remove('active')));
+    });
+
+    window.addEventListener('contextmenu', e => e.preventDefault());
+
+    const keyMap = {
+      'ArrowUp': 'up', 'KeyW': 'up', 'ArrowDown': 'down', 'KeyS': 'down',
+      'ArrowLeft': 'left', 'KeyA': 'left', 'ArrowRight': 'right', 'KeyD': 'right',
+      'Enter': 'cross', 'KeyZ': 'cross', 'Escape': 'circle', 'Backspace': 'circle', 'KeyX': 'circle',
+      'KeyS': 'triangle', 'KeyA': 'square', 'KeyQ': 'l1', 'KeyE': 'r1',
+      'ShiftLeft': 'select', 'Space': 'start', 'KeyP': 'ps', 'KeyC': 'cap', 'Digit2': '2x'
+    };
+    window.addEventListener('keydown', (e) => {
+      const action = keyMap[e.code] || keyMap[e.key];
+      if (action) { e.preventDefault(); if (!e.repeat) handleButtonAction(action, true); }
+    });
+
+    function pollGamepads() {
+      const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const gp of gamepads) {
+        if (gp && gp.connected) {
+          if (gp.buttons[0] && gp.buttons[0].pressed) handleButtonAction('cross', true);
+          if (gp.buttons[1] && gp.buttons[1].pressed) handleButtonAction('circle', true);
+          if (gp.buttons[2] && gp.buttons[2].pressed) handleButtonAction('square', true);
+          if (gp.buttons[3] && gp.buttons[3].pressed) handleButtonAction('triangle', true);
+          if (gp.buttons[4] && gp.buttons[4].pressed) handleButtonAction('l1', true);
+          if (gp.buttons[5] && gp.buttons[5].pressed) handleButtonAction('r1', true);
+          if (gp.buttons[9] && gp.buttons[9].pressed) handleButtonAction('start', true);
+          if (gp.buttons[8] && gp.buttons[8].pressed) handleButtonAction('select', true);
+          if (gp.buttons[12] && gp.buttons[12].pressed) handleButtonAction('up', true);
+          if (gp.buttons[13] && gp.buttons[13].pressed) handleButtonAction('down', true);
+          if (gp.buttons[14] && gp.buttons[14].pressed) handleButtonAction('left', true);
+          if (gp.buttons[15] && gp.buttons[15].pressed) handleButtonAction('right', true);
+        }
+      }
+      requestAnimationFrame(pollGamepads);
+    }
+    requestAnimationFrame(pollGamepads);
+
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById('clock-display').textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }, 1000);
+
+    window.psp = window.psp || {};
+    window.psp.onNativeBack = function () { return false; };
+
+    saveStateAndRefresh();
+  </script>
+</body>
+</html>
