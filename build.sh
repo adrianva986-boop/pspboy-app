@@ -1,16 +1,13 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-PROJECT_DIR="${PROJECT_DIR:-$HOME/pspboy_native}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="${PROJECT_DIR:-$SCRIPT_DIR}"
 cd -- "$PROJECT_DIR"
+PROJECT_DIR="$(pwd)"
 
-NATIVE_SOURCE="native/pspboy_cores.c"
-if [[ ! -f "$NATIVE_SOURCE" ]]; then
-    echo "error: required native source not found: $PROJECT_DIR/$NATIVE_SOURCE" >&2
-    exit 1
-fi
-if ! command -v clang >/dev/null 2>&1; then
-    echo "error: clang is required (in Termux, install it with: pkg install clang)" >&2
+if [[ ! -f native/pspboy_cores.c ]]; then
+    echo "error: native/pspboy_cores.c not found in $PROJECT_DIR" >&2
     exit 1
 fi
 
@@ -21,16 +18,20 @@ require_command() {
     fi
 }
 
-for tool in aapt2 javac d8 zip zipalign apksigner keytool unzip; do
+for tool in clang aapt2 javac d8 zip zipalign apksigner keytool unzip awk grep find sort tail; do
     require_command "$tool"
 done
 
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+ABIS="${ABIS:-arm64-v8a armeabi-v7a}"
 ANDROID_JAR="${ANDROID_JAR:-}"
 if [[ -z "$ANDROID_JAR" ]]; then
     for SDK_ROOT in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "$HOME" "$PREFIX"; do
         [[ -n "$SDK_ROOT" && -d "$SDK_ROOT" ]] || continue
-        ANDROID_JAR="$(find "$SDK_ROOT" -name android.jar -type f -print -quit 2>/dev/null || true)"
+        ANDROID_JAR="$(find "$SDK_ROOT" -type f -path '*/platforms/android-*/android.jar' -print 2>/dev/null | sort -V | tail -n 1)"
+        if [[ -z "$ANDROID_JAR" ]]; then
+            ANDROID_JAR="$(find "$SDK_ROOT" -name android.jar -type f -print -quit 2>/dev/null || true)"
+        fi
         [[ -n "$ANDROID_JAR" ]] && break
     done
 fi
@@ -38,25 +39,8 @@ if [[ -z "$ANDROID_JAR" || ! -f "$ANDROID_JAR" ]]; then
     echo "error: android.jar not found; set ANDROID_JAR to its full path" >&2
     exit 1
 fi
-
-JNI_HEADER=""
-for JNI_ROOT in "${JAVA_HOME:-}/include" "$PREFIX/include"; do
-    if [[ -f "$JNI_ROOT/jni.h" ]]; then
-        JNI_HEADER="$JNI_ROOT/jni.h"
-        break
-    fi
-done
-if [[ -z "$JNI_HEADER" ]]; then
-    JNI_HEADER="$(find "$PREFIX" -name jni.h -type f -print -quit 2>/dev/null || true)"
-fi
-if [[ -z "$JNI_HEADER" ]]; then
-    echo "error: jni.h not found; install a JDK/NDK or set JAVA_HOME" >&2
-    exit 1
-fi
-JNI_INCLUDE_DIR="$(dirname "$JNI_HEADER")"
-
-if [[ "$(uname -m)" != "aarch64" && "$(uname -m)" != "arm64" ]]; then
-    echo "error: build must run in an arm64 Termux environment; found $(uname -m)" >&2
+if [[ "$ANDROID_JAR" =~ /android-([0-9]+)/android.jar ]] && (( BASH_REMATCH[1] < 30 )); then
+    echo "error: android.jar API 30 or newer is required for WindowInsetsController" >&2
     exit 1
 fi
 
@@ -70,34 +54,30 @@ if ! grep -Eq 'android:extractNativeLibs="true"' AndroidManifest.xml; then
 fi
 
 BUILD_DIR="${BUILD_DIR:-$PROJECT_DIR/build}"
+if [[ "$BUILD_DIR" != /* ]]; then BUILD_DIR="$PROJECT_DIR/$BUILD_DIR"; fi
+case "$BUILD_DIR" in
+    /|"$PROJECT_DIR"|"$HOME"|"$PREFIX")
+        echo "error: refusing unsafe BUILD_DIR: $BUILD_DIR" >&2
+        exit 1
+        ;;
+esac
+CORE_LIBS_DIR="${CORE_LIBS_DIR:-$BUILD_DIR/cores}"
+if [[ "$CORE_LIBS_DIR" != /* ]]; then CORE_LIBS_DIR="$PROJECT_DIR/$CORE_LIBS_DIR"; fi
 OUT_APK="${OUT_APK:-/storage/emulated/0/Download/PSPBoy.apk}"
 KS="${KS:-$HOME/.android/debug.keystore}"
 KEY_ALIAS="${KEY_ALIAS:-}"
 KEYSTORE_PASS="${KEYSTORE_PASS:-android}"
 KEY_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
-SO_OUT="$BUILD_DIR/lib/arm64-v8a/libpspboy_cores.so"
 BASE_APK="$BUILD_DIR/base.apk"
 ALIGNED_APK="$BUILD_DIR/aligned16.apk"
 SIGNED_APK="$BUILD_DIR/PSPBoy-signed.tmp.apk"
 
 mkdir -p "$BUILD_DIR"
-rm -rf "$BUILD_DIR/classes" "$BUILD_DIR/apk" "$BUILD_DIR/lib/arm64-v8a"
+rm -rf "$BUILD_DIR/classes" "$BUILD_DIR/apk" "$BUILD_DIR/lib"
 rm -f "$BASE_APK" "$ALIGNED_APK" "$SIGNED_APK"
-mkdir -p "$BUILD_DIR/classes" "$BUILD_DIR/apk" "$(dirname "$SO_OUT")"
+mkdir -p "$BUILD_DIR/classes" "$BUILD_DIR/apk" "$BUILD_DIR/lib"
 
-clang \
-    --target=aarch64-linux-android24 \
-    --sysroot="$PREFIX" \
-    -std=c11 -shared -fPIC -O2 \
-    -Wall -Wextra -Werror \
-    -Wl,-z,max-page-size=16384 \
-    -Wl,-z,common-page-size=16384 \
-    -I"$PREFIX/include" \
-    -I"$JNI_INCLUDE_DIR" \
-    -I"$JNI_INCLUDE_DIR/linux" \
-    "$NATIVE_SOURCE" \
-    -ldl -pthread \
-    -o "$SO_OUT"
+BUILD_DIR="$BUILD_DIR" ABIS="$ABIS" bash "$PROJECT_DIR/scripts/build_native.sh"
 
 READELF=""
 if command -v llvm-readelf >/dev/null 2>&1; then
@@ -105,13 +85,59 @@ if command -v llvm-readelf >/dev/null 2>&1; then
 elif command -v readelf >/dev/null 2>&1; then
     READELF="$(command -v readelf)"
 else
-    echo "error: llvm-readelf or readelf is required to verify the native ABI" >&2
+    echo "error: llvm-readelf or readelf is required to verify native libraries" >&2
     exit 1
 fi
-if ! "$READELF" -h "$SO_OUT" | grep -Eq 'Machine:.*(AArch64|ARM aarch64)'; then
-    echo "error: native library is not an AArch64 ELF: $SO_OUT" >&2
-    exit 1
-fi
+
+verify_elf() {
+    local file="$1"
+    local abi="$2"
+    local header="$("$READELF" -h "$file")"
+    if [[ "$abi" == "arm64-v8a" ]]; then
+        if ! grep -Eq 'Class:.*ELF64' <<<"$header" || ! grep -Eq 'Machine:.*AArch64' <<<"$header"; then
+            echo "error: $file is not an AArch64 ELF" >&2
+            return 1
+        fi
+    else
+        if ! grep -Eq 'Class:.*ELF32' <<<"$header" || ! grep -Eq 'Machine:.*ARM' <<<"$header"; then
+            echo "error: $file is not an ARM32 ELF" >&2
+            return 1
+        fi
+    fi
+    if ! "$READELF" -lW "$file" | awk '
+        $1 == "LOAD" {
+            alignment = tolower($NF)
+            sub(/^0x/, "", alignment)
+            sub(/^0+/, "", alignment)
+            if (alignment !~ /^[1248]0*$/ || length(alignment) < 4 ||
+                    (length(alignment) == 4 && alignment !~ /^[48]/)) bad = 1
+            loads++
+        }
+        END { exit !(loads > 0 && !bad) }
+    '; then
+        echo "error: $file does not have 16 KB-aligned LOAD segments" >&2
+        return 1
+    fi
+}
+
+for ABI in $ABIS; do
+    SO_OUT="$BUILD_DIR/lib/$ABI/libpspboy_cores.so"
+    if [[ ! -f "$SO_OUT" ]]; then
+        echo "error: native bridge was not built for $ABI" >&2
+        exit 1
+    fi
+    verify_elf "$SO_OUT" "$ABI"
+    mkdir -p "$BUILD_DIR/apk/lib/$ABI"
+    cp "$SO_OUT" "$BUILD_DIR/apk/lib/$ABI/libpspboy_cores.so"
+
+    if [[ -d "$CORE_LIBS_DIR/$ABI" ]]; then
+        for CORE_SO in "$CORE_LIBS_DIR/$ABI"/libretro_*.so; do
+            [[ -f "$CORE_SO" ]] || continue
+            verify_elf "$CORE_SO" "$ABI"
+            cp "$CORE_SO" "$BUILD_DIR/apk/lib/$ABI/$(basename "$CORE_SO")"
+        done
+    fi
+done
 
 KS_DIR="$(dirname "$KS")"
 mkdir -p "$KS_DIR"
@@ -141,9 +167,7 @@ AAPT_ARGS=(
     --target-sdk-version 28
 )
 ASSETS_DIR="${ASSETS_DIR:-$PROJECT_DIR/assets}"
-if [[ -d "$ASSETS_DIR" ]]; then
-    AAPT_ARGS+=(-A "$ASSETS_DIR")
-fi
+if [[ -d "$ASSETS_DIR" ]]; then AAPT_ARGS+=(-A "$ASSETS_DIR"); fi
 aapt2 "${AAPT_ARGS[@]}"
 
 javac -source 8 -target 8 -Xlint:-options \
@@ -163,11 +187,14 @@ if [[ ! -f "$BUILD_DIR/apk/classes.dex" ]]; then
     exit 1
 fi
 
-mkdir -p "$BUILD_DIR/apk/lib/arm64-v8a"
-cp "$SO_OUT" "$BUILD_DIR/apk/lib/arm64-v8a/libpspboy_cores.so"
 (
     cd "$BUILD_DIR/apk"
-    zip -q -0 -u "$BASE_APK" classes.dex lib/arm64-v8a/libpspboy_cores.so
+    mapfile -d '' APK_LIBS < <(find lib -type f -name '*.so' -print0)
+    if [[ ${#APK_LIBS[@]} -eq 0 ]]; then
+        echo "error: no native libraries were staged" >&2
+        exit 1
+    fi
+    zip -q -0 -u "$BASE_APK" classes.dex "${APK_LIBS[@]}"
 )
 
 zipalign -f -P 16 4 "$BASE_APK" "$ALIGNED_APK"
@@ -182,19 +209,23 @@ apksigner sign \
 apksigner verify "$SIGNED_APK"
 zipalign -c -P 16 -v 4 "$SIGNED_APK" >/dev/null
 if ! unzip -lv "$SIGNED_APK" | awk '
-    $NF == "lib/arm64-v8a/libpspboy_cores.so" {
-        found = 1
-        if ($2 != "Stored") exit 1
+    $NF ~ /^lib\/(arm64-v8a|armeabi-v7a)\/[^/]+\.so$/ {
+        count++
+        if ($2 != "Stored") bad = 1
     }
-    END { if (!found) exit 1 }
+    END { exit !(count > 0 && !bad) }
 '; then
-    echo "error: native library is missing or compressed in the APK" >&2
+    echo "error: native libraries are missing or compressed in the APK" >&2
     exit 1
 fi
+for ABI in $ABIS; do
+    if ! unzip -Z1 "$SIGNED_APK" | grep -Fxq "lib/$ABI/libpspboy_cores.so"; then
+        echo "error: native bridge missing from APK for $ABI" >&2
+        exit 1
+    fi
+done
 
 mkdir -p "$(dirname "$OUT_APK")"
 mv -f "$SIGNED_APK" "$OUT_APK"
 ls -lh "$OUT_APK"
-if command -v termux-open >/dev/null 2>&1; then
-    termux-open "$OUT_APK"
-fi
+if command -v termux-open >/dev/null 2>&1; then termux-open "$OUT_APK"; fi
