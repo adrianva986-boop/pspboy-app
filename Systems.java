@@ -1,6 +1,8 @@
 package com.pspboy;
 
 import android.content.Context;
+import android.os.Build;
+import android.os.Process;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -186,6 +188,7 @@ public final class Systems {
     }
 
     public static Entry byId(String id) {
+        if (id == null) return null;
         for (Entry e : all()) if (e.id.equals(id)) return e;
         return null;
     }
@@ -248,6 +251,7 @@ public final class Systems {
     }
 
     public static String ext(String name) {
+        name = name == null ? "" : name.trim();
         int i = name.lastIndexOf('.');
         return i < 0 ? "" : name.substring(i + 1).toLowerCase(Locale.US);
     }
@@ -256,21 +260,30 @@ public final class Systems {
 
     /** Returns a dlopen-able core file, copying it from Cores/ into app-private storage when needed. */
     public static File resolveCore(Context c, Entry e) {
-        if (!e.supported()) return null;
-        File src = new File(CORES, e.core + "_libretro_android.so");
-        if (!src.isFile()) src = new File(CORES, e.core + "_libretro.so");
+        if (c == null || e == null || !e.supported()) return null;
+        String abi = currentAbi();
+        if (abi == null) return null;
+        File src = new File(CORES, e.core + "_libretro_" + abi + ".so");
+        if (!src.isFile() && "arm64-v8a".equals(abi))
+            src = new File(CORES, e.core + "_libretro_android.so");
+        if (!src.isFile() && "arm64-v8a".equals(abi))
+            src = new File(CORES, e.core + "_libretro.so");
         if (src.isFile()) {
-            File dst = new File(c.getFilesDir(), "cores/" + e.core + "_libretro_android.so");
+            File dst = new File(c.getFilesDir(), "cores/" + abi + "/" + e.core + "_libretro_android.so");
             try {
                 if (!dst.isFile() || dst.length() != src.length() || dst.lastModified() != src.lastModified()) {
                     File dir = dst.getParentFile();
                     if (!dir.isDirectory()) dir.mkdirs();
-                    if (dst.exists()) { dst.setWritable(true); dst.delete(); }
+                    if (dst.exists()) {
+                        dst.setWritable(true);
+                        if (!dst.delete()) throw new IOException("Unable to replace cached core: " + dst);
+                    }
                     copy(src, dst);
                     dst.setLastModified(src.lastModified());
                     dst.setReadOnly();
-                    dst.setExecutable(true, false);
                 }
+                if (!dst.setExecutable(true, false) && !dst.canExecute())
+                    throw new IOException("Core is not executable: " + dst);
                 return dst;
             } catch (IOException ex) {
                 // fall through to the packaged core
@@ -278,6 +291,12 @@ public final class Systems {
         }
         File packaged = new File(c.getApplicationInfo().nativeLibraryDir, "libretro_" + e.core + ".so");
         return packaged.isFile() ? packaged : null;
+    }
+
+    private static String currentAbi() {
+        String expected = Process.is64Bit() ? "arm64-v8a" : "armeabi-v7a";
+        for (String abi : Build.SUPPORTED_ABIS) if (expected.equals(abi)) return abi;
+        return null;
     }
 
     public static Status status(Context c, Entry e) {
@@ -299,7 +318,9 @@ public final class Systems {
             }
         }
         if (s.core == null) {
-            s.message = "Core not installed: put " + e.core + "_libretro_android.so in " + CORES.getPath();
+            s.message = "No compatible " + (Process.is64Bit() ? "arm64-v8a" : "armeabi-v7a")
+                    + " core found. Install " + e.core + "_libretro_<abi>.so in " + CORES.getPath()
+                    + " or include libretro_" + e.core + ".so in the APK.";
         } else if (!s.missing.isEmpty()) {
             s.message = "Missing BIOS in " + BIOS.getPath() + ": " + join(s.missing, ", ");
         } else {
