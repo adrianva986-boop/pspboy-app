@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PSP BOY Shell</title>
+<meta name="claude:search" content="A full-screen landscape handheld console shell called PSP BOY. Black body with violet glow, L1/L2/R1/R2 shoulder buttons, a left analog stick above a D-pad, PlayStation face buttons and a right analog stick, a blank screen and Select, Cap, PS, 2X and Start buttons. Works like a game-console controller skin.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050507">
+<style>
+:root{--ac1:rgba(118,86,210,.6);--ac2:rgba(70,48,140,.4);--ink:#c9ccd6;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:none}
+html,body{margin:0;height:100%;background:#050507;overflow:hidden;font-family:Roboto,"Segoe UI",system-ui,sans-serif}
+#probe{position:fixed;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);visibility:hidden}
+#stage{position:fixed;left:0;top:0;height:421px;transform-origin:0 0;display:flex;
+ background:radial-gradient(120% 90% at 50% 0%,#14141a 0%,#08080b 60%,#040405 100%)}
+.col{position:relative;height:421px;flex:none}
+.in{position:absolute;top:0;width:185px;height:421px}
+#cl{width:calc(185px + var(--sl,0px))}#cl .in{left:var(--sl,0px)}
+#cr{width:calc(185px + var(--sr,0px))}#cr .in{left:0}
+.mid{position:relative;flex:1;height:421px}
+.title{position:absolute;top:17px;left:0;right:0;text-align:center;font-size:14px;font-weight:700;letter-spacing:6px;color:#17171d}
+.screen{position:absolute;left:0;right:0;top:37px;height:335px;border-radius:26px;background:#000;
+ border:3px solid #6c6d73;box-shadow:0 0 0 3px #0b0b0e,0 0 0 5px #1b1b21,inset 0 0 0 5px #0a0a0c}
+.bar{position:absolute;left:0;right:0;top:381px;display:flex;justify-content:center;gap:12px}
+.pill{position:absolute;height:30px;border-radius:15px;border:2px solid #3e4353;color:var(--ink);font-size:12px;font-weight:600;
+ background:linear-gradient(#323744,#191c24);box-shadow:0 0 0 3px #08080c,0 0 0 4px var(--ac2),inset 0 1px 0 rgba(255,255,255,.13);
+ display:flex;align-items:center;justify-content:center;padding:0;transition:transform .06s,filter .06s}
+.bar .pill{position:relative;height:28px;font-size:12.5px}
+.pill.on,.fb.on{transform:scale(.94);filter:brightness(1.5)}
+.pad{position:absolute;border-radius:50%;background:radial-gradient(circle at 50% 30%,#1b1946,#0a0a24 70%,#06061a);
+ border:2px solid var(--ac2);box-shadow:0 0 14px var(--ac2),inset 0 0 18px rgba(0,0,10,.7)}
+.arm{position:absolute;width:36px;height:36px;display:flex;align-items:center;justify-content:center;
+ background:linear-gradient(#323744,#1a1d25);border:2px solid #3e4353;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.arm svg{width:18px;height:18px;fill:#7d818d}
+.arm.on{filter:brightness(1.6)}.arm.on svg{fill:#fff}
+.arm.u{left:46px;top:11px;height:38px;border-radius:9px 9px 0 0}
+.arm.d{left:46px;top:79px;height:38px;border-radius:0 0 9px 9px}
+.arm.l{left:11px;top:46px;width:38px;border-radius:9px 0 0 9px}
+.arm.r{left:79px;top:46px;width:38px;border-radius:0 9px 9px 0}
+.arm.c{left:46px;top:46px;border-radius:0;border-width:0;box-shadow:none;background:linear-gradient(#262a34,#1c1f27)}
+.fb{position:absolute;width:35px;height:35px;border-radius:50%;background:linear-gradient(#343947,#1a1d25);
+ border:2px solid #444a5c;box-shadow:0 0 0 2px #090914,inset 0 1px 0 rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;padding:0;transition:transform .06s,filter .06s}
+.fb svg{width:19px;height:19px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.stick{position:absolute;width:150px;height:150px;border-radius:50%;
+ background:radial-gradient(circle,#000 0 60%,#06061a 61% 78%,#130d30 100%);border:2px solid var(--ac2);box-shadow:0 0 16px var(--ac2)}
+.thumb{position:absolute;left:32px;top:32px;width:86px;height:86px;border-radius:50%;
+ background:radial-gradient(circle at 50% 35%,#4f525c,#2b2d34);border:2px solid #747884;box-shadow:0 4px 8px rgba(0,0,0,.6)}
+.thumb i{position:absolute;left:17px;top:17px;width:48px;height:48px;border-radius:50%;background:#16171b;box-shadow:inset 0 2px 5px #000,0 1px 0 rgba(255,255,255,.08)}
+</style>
+</head>
+<body>
+<div id="probe"></div>
+<div id="stage">
+ <div class="col" id="cl"><div class="in">
+  <button class="pill k" style="left:30px;top:17px;width:63px">L2</button>
+  <button class="pill k" style="left:103px;top:17px;width:62px">L1</button>
+  <!-- swapped: analog stick now where the D-pad was -->
+  <div class="stick" style="left:22px;top:72px"><div class="thumb"><i></i></div></div>
+  <!-- swapped: D-pad now where the analog stick was -->
+  <div class="pad dpad" style="left:33px;top:262px;width:128px;height:128px">
+   <div class="arm u" data-d="u"><svg viewBox="0 0 20 20"><path d="M10 3 18 16H2z"/></svg></div>
+   <div class="arm d" data-d="d"><svg viewBox="0 0 20 20"><path d="M10 17 2 4h16z"/></svg></div>
+   <div class="arm l" data-d="l"><svg viewBox="0 0 20 20"><path d="M3 10 16 2v16z"/></svg></div>
+   <div class="arm r" data-d="r"><svg viewBox="0 0 20 20"><path d="M17 10 4 2v16z"/></svg></div>
+   <div class="arm c"></div>
+  </div>
+ </div></div>
+
+ <div class="mid">
+  <div class="title">PSP BOY</div>
+  <div class="screen"></div>
+  <div class="bar">
+   <button class="pill k" style="width:76px">SELECT</button>
+   <button class="pill k" style="width:58px">CAP</button>
+   <button class="pill k" style="width:58px">PS</button>
+   <button class="pill k" style="width:58px">2X</button>
+   <button class="pill k" style="width:76px">START</button>
+  </div>
+ </div>
+
+ <div class="col" id="cr"><div class="in">
+  <button class="pill k" style="left:21px;top:17px;width:62px">R1</button>
+  <button class="pill k" style="left:92px;top:17px;width:63px">R2</button>
+  <div class="pad" style="left:24px;top:84px;width:126px;height:126px">
+   <button class="fb k" style="left:45px;top:9px"><svg viewBox="0 0 20 20"><path d="M10 3.5 17 16H3z"/></svg></button>
+   <button class="fb k" style="left:8px;top:45px"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/></svg></button>
+   <button class="fb k" style="left:82px;top:45px"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/></svg></button>
+   <button class="fb k" style="left:45px;top:81px"><svg viewBox="0 0 20 20"><path d="M4 4l12 12M16 4 4 16"/></svg></button>
+  </div>
+  <div class="stick" style="left:18px;top:253px"><div class="thumb"><i></i></div></div>
+ </div></div>
+</div>
+
+<script>
+(function(){
+ var st=document.getElementById('stage'),pr=document.getElementById('probe');
+ function fit(){
+  var w=innerWidth,h=innerHeight,por=h>w,S=por?w:h,L=por?h:w,s=S/421;
+  var cs=getComputedStyle(pr),sl=por?0:parseFloat(cs.paddingLeft)||0,sr=por?0:parseFloat(cs.paddingRight)||0;
+  st.style.setProperty('--sl',(sl/s)+'px');st.style.setProperty('--sr',(sr/s)+'px');
+  st.style.width=(L/s)+'px';
+  st.style.transform=por?'translateX('+S+'px) rotate(90deg) scale('+s+')':'scale('+s+')';
+ }
+ addEventListener('resize',fit);addEventListener('orientationchange',fit);fit();
+
+ function buzz(){try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}}
+ [].forEach.call(document.querySelectorAll('.k'),function(b){
+  function on(e){b.classList.add('on');buzz();try{b.setPointerCapture(e.pointerId)}catch(x){}}
+  function off(){b.classList.remove('on')}
+  b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('lostpointercapture',off);
+ });
+
+ [].forEach.call(document.querySelectorAll('.stick'),function(s){
+  var t=s.querySelector('.thumb'),R=30,id=null;
+  function mv(e){
+   var r=s.getBoundingClientRect(),sc=r.width/150,dx=(e.clientX-(r.left+r.width/2))/sc,dy=(e.clientY-(r.top+r.height/2))/sc;
+   if(innerHeight>innerWidth){var q=dx;dx=dy;dy=-q}
+   var d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d}
+   t.style.transform='translate('+dx+'px,'+dy+'px)';
+  }
+  s.addEventListener('pointerdown',function(e){id=e.pointerId;s.setPointerCapture(id);buzz();mv(e)});
+  s.addEventListener('pointermove',function(e){if(e.pointerId===id)mv(e)});
+  function end(e){if(e.pointerId!==id)return;id=null;t.style.transition='transform .12s';t.style.transform='';setTimeout(function(){t.style.transition=''},140)}
+  s.addEventListener('pointerup',end);s.addEventListener('pointercancel',end);
+ });
+
+ var dp=document.querySelector('.dpad'),arms={};
+ [].forEach.call(dp.querySelectorAll('.arm[data-d]'),function(a){arms[a.dataset.d]=a});
+ var did=null;
+ function dir(e){
+  var r=dp.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+  if(innerHeight>innerWidth){var q=dx;dx=dy;dy=-q}
+  var m=r.width*.1,on={u:dy<-m&&Math.abs(dy)>Math.abs(dx)*.5,d:dy>m&&Math.abs(dy)>Math.abs(dx)*.5,
+   l:dx<-m&&Math.abs(dx)>Math.abs(dy)*.5,r:dx>m&&Math.abs(dx)>Math.abs(dy)*.5};
+  for(var k in arms)arms[k].classList.toggle('on',!!on[k]);
+ }
+ function clr(){for(var k in arms)arms[k].classList.remove('on')}
+ dp.addEventListener('pointerdown',function(e){did=e.pointerId;dp.setPointerCapture(did);buzz();dir(e)});
+ dp.addEventListener('pointermove',function(e){if(e.pointerId===did)dir(e)});
+ dp.addEventListener('pointerup',function(){did=null;clr()});dp.addEventListener('pointercancel',function(){did=null;clr()});
+
+ var fs=false;
+ document.addEventListener('pointerdown',function(){
+  if(fs)return;fs=true;
+  try{var el=document.documentElement,p=el.requestFullscreen&&el.requestFullscreen({navigationUI:'hide'});
+   if(p&&p.then)p.then(function(){try{screen.orientation.lock('landscape').catch(function(){})}catch(e){}}).catch(function(){})}catch(e){}
+ });
+ document.addEventListener('contextmenu',function(e){e.preventDefault()});
+})();
+</script>
+</body>
+</html>
