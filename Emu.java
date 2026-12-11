@@ -75,6 +75,9 @@ public final class Emu {
 
     /** Starts a game asynchronously. Errors arrive through Listener.onStopped. */
     public static synchronized void start(Context ctx, final Systems.Entry sys, final File rom, final Listener l) {
+        if (ctx == null || sys == null || rom == null || l == null) {
+            throw new IllegalArgumentException("Context, system, ROM, and listener are required");
+        }
         stop();
         final Context app = ctx.getApplicationContext();
         running = true;
@@ -124,8 +127,10 @@ public final class Emu {
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
         File f = new File(Systems.CAPTURES, systemId + "_" + stamp + ".png");
         try {
-            OutputStream o = new FileOutputStream(f);
-            try { b.compress(Bitmap.CompressFormat.PNG, 100, o); } finally { o.close(); }
+            synchronized (b) {
+                OutputStream o = new FileOutputStream(f);
+                try { b.compress(Bitmap.CompressFormat.PNG, 100, o); } finally { o.close(); }
+            }
             return f;
         } catch (IOException e) {
             return null;
@@ -164,11 +169,14 @@ public final class Emu {
             if (sys.id.equals("ps1")) nativeSetPortDevice(0, 5); // DualShock-style analog pad
 
             double[] av = nativeAvInfo();
-            double fps = av[0] > 1 ? av[0] : 60.0;
-            int rate = av[1] > 8000 ? (int) Math.round(av[1]) : 44100;
+            if (av == null || av.length < 5) throw new IllegalStateException("Invalid core audio/video information");
+            double fps = av[0] > 1 && av[0] <= 240 ? av[0] : 60.0;
+            long reportedRate = Math.round(av[1]);
+            int rate = reportedRate >= 8000 && reportedRate <= 192000 ? (int) reportedRate : 44100;
             l.onStarted((int) av[2], (int) av[3], (float) av[4]);
 
             int min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
+            if (min <= 0) throw new IllegalStateException("Unsupported audio sample rate: " + rate);
             track = new AudioTrack.Builder()
                     .setAudioAttributes(new AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
@@ -180,6 +188,11 @@ public final class Emu {
                     .setBufferSizeInBytes(Math.max(min, rate / 5 * 4))
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build();
+            if (track.getState() != AudioTrack.STATE_INITIALIZED) {
+                track.release();
+                track = null;
+                throw new IllegalStateException("Unable to initialize audio");
+            }
             final AudioTrack at = track;
             audio = new Thread(new Runnable() {
                 @Override public void run() {
@@ -213,7 +226,7 @@ public final class Emu {
                     if (bb != null && w > 0 && h > 0) {
                         if (bmp == null || bmp.getWidth() != w || bmp.getHeight() != h)
                             bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                        bmp.copyPixelsFromBuffer(bb);
+                        synchronized (bmp) { bmp.copyPixelsFromBuffer(bb); }
                         lastFrame = bmp;
                         l.onFrame(bmp);
                     }
@@ -239,6 +252,7 @@ public final class Emu {
 
     /** Extracts zip content when the core cannot read zips itself (RetroArch-style). */
     private static File prepareRom(Context ctx, File rom, String[] info) throws IOException {
+        if (rom == null || info == null) throw new IOException("ROM or core information is missing");
         String exts = info.length > 2 ? info[2].toLowerCase(Locale.US) : "";
         boolean block = info.length > 4 && "1".equals(info[4]);
         Set<String> valid = new HashSet<String>();
