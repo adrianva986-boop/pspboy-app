@@ -23,7 +23,7 @@ for tool in clang aapt2 javac d8 zip zipalign apksigner keytool unzip awk grep f
 done
 
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
-ABIS="${ABIS:-arm64-v8a armeabi-v7a}"
+ABIS="${ABIS:-arm64-v8a}"
 ANDROID_JAR="${ANDROID_JAR:-}"
 if [[ -z "$ANDROID_JAR" ]]; then
     for SDK_ROOT in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "$HOME" "$PREFIX"; do
