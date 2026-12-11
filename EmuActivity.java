@@ -21,8 +21,15 @@ public class EmuActivity extends Activity {
             public void onPsMenu() { Emu.pause(true); finish(); }
         });
         setContentView(view);
-        Systems.Entry sys = Systems.byId(getIntent().getStringExtra("sys"));
-        File rom = new File(getIntent().getStringExtra("rom"));
+        String sysId = getIntent().getStringExtra("sys");
+        String romPath = getIntent().getStringExtra("rom");
+        Systems.Entry sys = Systems.byId(sysId);
+        if (sys == null || romPath == null || romPath.length() == 0) {
+            Toast.makeText(this, "Invalid emulator launch", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        File rom = new File(romPath);
         Emu.start(this, sys, rom, new Emu.Listener() {
             public void onStarted(int w, int h, float a) { view.setAspect(a); }
             public void onFrame(Bitmap bm) { view.setFrame(bm); }
