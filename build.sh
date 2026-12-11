@@ -122,13 +122,17 @@ verify_elf() {
 
 for ABI in $ABIS; do
     SO_OUT="$BUILD_DIR/lib/$ABI/libpspboy_cores.so"
-    if [[ ! -f "$SO_OUT" ]]; then
+    APK_SO="$BUILD_DIR/apk/lib/$ABI/libpspboy_cores.so"
+    if [[ ! -s "$SO_OUT" ]]; then
         echo "error: native bridge was not built for $ABI" >&2
         exit 1
     fi
     verify_elf "$SO_OUT" "$ABI"
-    mkdir -p "$BUILD_DIR/apk/lib/$ABI"
-    cp "$SO_OUT" "$BUILD_DIR/apk/lib/$ABI/libpspboy_cores.so"
+    if [[ ! -s "$APK_SO" ]]; then
+        echo "error: native bridge was not staged at lib/$ABI/libpspboy_cores.so" >&2
+        exit 1
+    fi
+    verify_elf "$APK_SO" "$ABI"
 
     if [[ -d "$CORE_LIBS_DIR/$ABI" ]]; then
         for CORE_SO in "$CORE_LIBS_DIR/$ABI"/libretro_*.so; do
@@ -197,7 +201,26 @@ fi
     zip -q -0 -u "$BASE_APK" classes.dex "${APK_LIBS[@]}"
 )
 
+verify_bridge_entries() {
+    local apk="$1"
+    local entries
+    entries="$(unzip -Z1 "$apk")"
+    for ABI in $ABIS; do
+        local entry="lib/$ABI/libpspboy_cores.so"
+        if ! grep -Fxq "$entry" <<<"$entries"; then
+            echo "error: $entry is missing from $apk; refusing to sign" >&2
+            return 1
+        fi
+        if ! unzip -p "$apk" "$entry" >/dev/null; then
+            echo "error: unable to read $entry from $apk; refusing to sign" >&2
+            return 1
+        fi
+    done
+}
+
+verify_bridge_entries "$BASE_APK"
 zipalign -f -P 16 4 "$BASE_APK" "$ALIGNED_APK"
+verify_bridge_entries "$ALIGNED_APK"
 apksigner sign \
     --ks "$KS" \
     --ks-key-alias "$KEY_ALIAS" \
@@ -218,8 +241,9 @@ if ! unzip -lv "$SIGNED_APK" | awk '
     echo "error: native libraries are missing or compressed in the APK" >&2
     exit 1
 fi
+SIGNED_ENTRIES="$(unzip -Z1 "$SIGNED_APK")"
 for ABI in $ABIS; do
-    if ! unzip -Z1 "$SIGNED_APK" | grep -Fxq "lib/$ABI/libpspboy_cores.so"; then
+    if ! grep -Fxq "lib/$ABI/libpspboy_cores.so" <<<"$SIGNED_ENTRIES"; then
         echo "error: native bridge missing from APK for $ABI" >&2
         exit 1
     fi
