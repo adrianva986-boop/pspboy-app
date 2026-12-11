@@ -87,10 +87,6 @@ for ABI in $ABIS; do
             ;;
         armeabi-v7a)
             if [[ -z "$NDK_SYSROOT" || ! -d "$NDK_SYSROOT" ]]; then
-    if [ -z "${ANDROID_NDK_SYSROOT:-}" ] && [ -z "${ANDROID_NDK_ROOT:-}" ]; then
-      echo "Skipping armeabi-v7a (no Android NDK sysroot set in Termux)"
-      continue
-    fi
                 echo "error: armeabi-v7a requires an Android NDK sysroot; set ANDROID_NDK_SYSROOT or ANDROID_NDK_ROOT" >&2
                 exit 1
             fi
