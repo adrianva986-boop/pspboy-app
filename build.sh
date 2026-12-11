@@ -1,6 +1,16 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
+if ! cmp -s "assets/index.html" "app/src/main/assets/index.html"; then
+    echo "error: assets/index.html and app/src/main/assets/index.html differ. They must be byte-identical." >&2
+    exit 1
+fi
+
+if ls *.java 1> /dev/null 2>&1; then
+    echo "error: root-level .java files found. All active source files must be under src/." >&2
+    exit 1
+fi
+
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${PROJECT_DIR:-$SCRIPT_DIR}"
 cd -- "$PROJECT_DIR"
@@ -18,12 +28,12 @@ require_command() {
     fi
 }
 
-for tool in clang aapt2 javac d8 zip zipalign apksigner keytool unzip awk grep find sort tail; do
+for tool in clang aapt2 javac d8 zip zipalign apksigner keytool unzip awk grep find sort tail cmp; do
     require_command "$tool"
 done
 
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
-ABIS="${ABIS:-arm64-v8a}"
+ABIS="${ABIS:-arm64-v8a armeabi-v7a}"
 ANDROID_JAR="${ANDROID_JAR:-}"
 if [[ -z "$ANDROID_JAR" ]]; then
     for SDK_ROOT in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "$HOME" "$PREFIX"; do
@@ -174,10 +184,20 @@ ASSETS_DIR="${ASSETS_DIR:-$PROJECT_DIR/assets}"
 if [[ -d "$ASSETS_DIR" ]]; then AAPT_ARGS+=(-A "$ASSETS_DIR"); fi
 aapt2 "${AAPT_ARGS[@]}"
 
+mapfile -d '' JAVA_SOURCES < <(find "$PROJECT_DIR" -maxdepth 1 -type f -name '*.java' -print0)
+if [[ -d "$PROJECT_DIR/src" ]]; then
+    mapfile -d '' EXTRA_JAVA_SOURCES < <(find "$PROJECT_DIR/src" -type f -name '*.java' -print0)
+    JAVA_SOURCES+=("${EXTRA_JAVA_SOURCES[@]}")
+fi
+if [[ ${#JAVA_SOURCES[@]} -eq 0 ]]; then
+    echo "error: no Java sources found" >&2
+    exit 1
+fi
+
 javac -source 8 -target 8 -Xlint:-options \
     -cp "$ANDROID_JAR" \
     -d "$BUILD_DIR/classes" \
-    ./*.java
+    "${JAVA_SOURCES[@]}"
 
 mapfile -t CLASS_FILES < <(find "$BUILD_DIR/classes" -name '*.class' -type f -print)
 if [[ ${#CLASS_FILES[@]} -eq 0 ]]; then
