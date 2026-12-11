@@ -30,7 +30,7 @@ public class EmuView extends View {
     }
 
     private volatile Bitmap frame;
-    private float aspect;
+    private volatile float aspect;
     private boolean controls = true;
     private Host host;
 
@@ -107,7 +107,7 @@ public class EmuView extends View {
             if (dh > vh) { dh = vh; dw = dh * a; }
             float left = (w - dw) / 2f, top = (vh - dh) / 2f;
             dst.set(left, top, left + dw, top + dh);
-            c.drawBitmap(f, null, dst, bitmapPaint);
+            synchronized (f) { c.drawBitmap(f, null, dst, bitmapPaint); }
         }
         if (!controls) return;
         c.drawCircle(dpX, dpY, dpR, fill);
@@ -223,8 +223,8 @@ public class EmuView extends View {
                 || e.getAction() != MotionEvent.ACTION_MOVE) return false;
         plx = clampAxis(dead(e.getAxisValue(MotionEvent.AXIS_X)));
         ply = clampAxis(dead(e.getAxisValue(MotionEvent.AXIS_Y)));
-        prx = clampAxis(dead(e.getAxisValue(MotionEvent.AXIS_Z)));
-        pry = clampAxis(dead(e.getAxisValue(MotionEvent.AXIS_RZ)));
+        prx = clampAxis(dead(e.getAxisValue(MotionEvent.AXIS_RX)));
+        pry = clampAxis(dead(e.getAxisValue(MotionEvent.AXIS_RY)));
         float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
         int m = padMask & ~((1 << LEFT) | (1 << RIGHT) | (1 << UP) | (1 << DOWN) | (1 << L2) | (1 << R2));
         if (hx > 0.5f) m |= 1 << RIGHT;
