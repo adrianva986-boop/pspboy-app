@@ -1,135 +1,79 @@
-#include <jni.h>
-#include <stdlib.h>
-#include <string.h>
-
-static int g_frame_counter = 0;
-static int g_width = 160;
-static int g_height = 144;
-static jintArray g_pixels = NULL;
-
-JNIEXPORT jstring JNICALL
-Java_com_pspboy_Emu_nativeLoadCore(JNIEnv *env, jclass clazz, jstring corePath, jstring systemDir, jstring saveDir) {
-    (void)clazz;
-    (void)corePath;
-    (void)systemDir;
-    (void)saveDir;
-    return NULL;
-}
-
-JNIEXPORT jobjectArray JNICALL
-Java_com_pspboy_Emu_nativeCoreInfo(JNIEnv *env, jclass clazz) {
-    (void)clazz;
-    jclass strClass = (*env)->FindClass(env, "java/lang/String");
-    jobjectArray arr = (*env)->NewObjectArray(env, 5, strClass, NULL);
-    (*env)->SetObjectArrayElement(env, arr, 0, (*env)->NewStringUTF(env, "PSP Boy Core"));
-    (*env)->SetObjectArrayElement(env, arr, 1, (*env)->NewStringUTF(env, "1.0"));
-    (*env)->SetObjectArrayElement(env, arr, 2, (*env)->NewStringUTF(env, "gb|gbc|gba|nes|bin|iso|zip"));
-    (*env)->SetObjectArrayElement(env, arr, 3, (*env)->NewStringUTF(env, ""));
-    (*env)->SetObjectArrayElement(env, arr, 4, (*env)->NewStringUTF(env, "0"));
-    return arr;
-}
-
-JNIEXPORT jstring JNICALL
-Java_com_pspboy_Emu_nativeLoadGame(JNIEnv *env, jclass clazz, jstring romPath, jstring saveBase) {
-    (void)clazz;
-    (void)romPath;
-    (void)saveBase;
-    g_frame_counter = 0;
-    return NULL;
-}
-
-JNIEXPORT jdoubleArray JNICALL
-Java_com_pspboy_Emu_nativeAvInfo(JNIEnv *env, jclass clazz) {
-    (void)clazz;
-    jdoubleArray out = (*env)->NewDoubleArray(env, 5);
-    jdouble vals[5] = { 60.0, 44100.0, (jdouble)g_width, (jdouble)g_height, (jdouble)g_width / (jdouble)g_height };
-    (*env)->SetDoubleArrayRegion(env, out, 0, 5, vals);
-    return out;
-}
-
-JNIEXPORT void JNICALL
-Java_com_pspboy_Emu_nativeRun(JNIEnv *env, jclass clazz) {
-    (void)env;
-    (void)clazz;
-    g_frame_counter++;
-}
-
-JNIEXPORT jint JNICALL
-Java_com_pspboy_Emu_nativeFrameInfo(JNIEnv *env, jclass clazz) {
-    (void)env;
-    (void)clazz;
-    return ((g_width & 0xffff) << 16) | (g_height & 0xffff);
-}
-
-JNIEXPORT jobject JNICALL
-Java_com_pspboy_Emu_nativeFrameBuffer(JNIEnv *env, jclass clazz) {
-    (void)clazz;
-    size_t bytes = (size_t)(g_width * g_height * 4);
-    void *buf = malloc(bytes);
-    if (!buf) return NULL;
-    unsigned int *px = (unsigned int *)buf;
-    unsigned int shift = (unsigned int)(g_frame_counter * 3);
-    for (int y = 0; y < g_height; y++) {
-        for (int x = 0; x < g_width; x++) {
-            unsigned char r = (unsigned char)((x + shift) & 0xff);
-            unsigned char g = (unsigned char)((y + shift * 2) & 0xff);
-            unsigned char b = (unsigned char)((x ^ y ^ shift) & 0xff);
-            px[y * g_width + x] = (0xffu << 24) | ((unsigned int)r << 16) | ((unsigned int)g << 8) | (unsigned int)b;
-        }
-    }
-    jobject directBuf = (*env)->NewDirectByteBuffer(env, buf, (jlong)bytes);
-    return directBuf;
-}
-
-JNIEXPORT jint JNICALL
-Java_com_pspboy_Emu_nativeAudioRead(JNIEnv *env, jclass clazz, jshortArray out, jint max) {
-    (void)env;
-    (void)clazz;
-    (void)out;
-    (void)max;
-    return 0;
-}
-
-JNIEXPORT void JNICALL
-Java_com_pspboy_Emu_nativeSetInput(JNIEnv *env, jclass clazz, jint mask, jint lx, jint ly, jint rx, jint ry) {
-    (void)env; (void)clazz; (void)mask; (void)lx; (void)ly; (void)rx; (void)ry;
-}
-
-JNIEXPORT void JNICALL
-Java_com_pspboy_Emu_nativeSetOption(JNIEnv *env, jclass clazz, jstring key, jstring value) {
-    (void)env; (void)clazz; (void)key; (void)value;
-}
-
-JNIEXPORT void JNICALL
-Java_com_pspboy_Emu_nativeSetPortDevice(JNIEnv *env, jclass clazz, jint port, jint device) {
-    (void)env; (void)clazz; (void)port; (void)device;
-}
-
-JNIEXPORT void JNICALL
-Java_com_pspboy_Emu_nativeReset(JNIEnv *env, jclass clazz) {
-    (void)env; (void)clazz;
-    g_frame_counter = 0;
-}
-
-JNIEXPORT jboolean JNICALL
-Java_com_pspboy_Emu_nativeSaveState(JNIEnv *env, jclass clazz, jstring path) {
-    (void)env; (void)clazz; (void)path;
-    return JNI_TRUE;
-}
-
-JNIEXPORT jboolean JNICALL
-Java_com_pspboy_Emu_nativeLoadState(JNIEnv *env, jclass clazz, jstring path) {
-    (void)env; (void)clazz; (void)path;
-    return JNI_TRUE;
-}
-
-JNIEXPORT jboolean JNICALL
-Java_com_pspboy_Emu_nativeShutdownRequested(JNIEnv *env, jclass clazz) {
-    (void)env; (void)clazz;
-    return JNI_FALSE;
-}
-
-JNIEXPORT void JNICALL
-Java_com_pspboy_Emu_nativeUnload(JNIEnv *env, jclass clazz) {
-    (void)env; (void)clazz;
-}
+diff --git a/tmp/pspboy-review/native/pspboy_cores.c b/tmp/pspboy-review/native/pspboy_cores.c
+index 0000000..0000000 100644
+--- a/tmp/pspboy-review/native/pspboy_cores.c
++++ b/tmp/pspboy-review/native/pspboy_cores.c
+@@ -136,12 +136,17 @@
+     cmd &= 0xffff; /* strip RETRO_ENVIRONMENT_EXPERIMENTAL */
+     switch (cmd) {
+     case 1: g_rotation = data ? *(const unsigned *)data : 0; return true;
+-    case 3: *(bool *)data = true; return true;
+-    case 6: if (data) logmsg(4, "msg: %s", ((struct message *)data)->msg); return true;
++    case 3: if (!data) return false; *(bool *)data = true; return true;
++    case 6: {
++        const struct message *m = (const struct message *)data;
++        if (m && m->msg) logmsg(4, "msg: %s", m->msg);
++        return true;
++    }
+     case 7: atomic_store_explicit(&g_shutdown, 1, memory_order_relaxed); return true;
+     case 8: return true;
+-    case 9: *(const char **)data = g_sys_dir; return true;
++    case 9: if (!data) return false; *(const char **)data = g_sys_dir; return true;
+     case 10: {
++        if (!data) return false;
+         unsigned f = *(const unsigned *)data;
+         if (f > 2) return false;
+         g_pixfmt = f;
+@@ -150,6 +155,7 @@
+     case 11: return true;
+     case 15: {
+         struct variable *v = (struct variable *)data;
++        if (!v || !v->key) return false;
+         for (int i = 0; i < opt_n; i++)
+             if (strcmp(opt_k[i], v->key) == 0) { v->value = opt_v[i]; return true; }
+         v->value = NULL;
+@@ -156,23 +162,23 @@
+         return false;
+     }
+     case 16: case 53: case 54: case 67: case 68: return true;
+-    case 17: *(bool *)data = opt_dirty ? true : false; opt_dirty = 0; return true;
++    case 17: if (!data) return false; *(bool *)data = opt_dirty ? true : false; opt_dirty = 0; return true;
+     case 18: return true;
+-    case 24: *(uint64_t *)data = (1u << 1) | (1u << 5); return true;
+-    case 27: ((struct log_cb *)data)->log = core_log; return true;
+-    case 30: *(const char **)data = g_sys_dir; return true;
+-    case 31: *(const char **)data = g_save_dir; return true;
+-    case 32: g_av = *(const struct av_info *)data; return true;
++    case 24: if (!data) return false; *(uint64_t *)data = (1u << 1) | (1u << 5); return true;
++    case 27: if (!data) return false; ((struct log_cb *)data)->log = core_log; return true;
++    case 30: if (!data) return false; *(const char **)data = g_sys_dir; return true;
++    case 31: if (!data) return false; *(const char **)data = g_save_dir; return true;
++    case 32: if (!data) return false; g_av = *(const struct av_info *)data; return true;
+     case 35: case 36: case 44: return true;
+-    case 37: g_av.geo = *(const struct geometry *)data; return true;
+-    case 38: *(const char **)data = "PSPBoy"; return true;
+-    case 39: *(unsigned *)data = 0; return true;
+-    case 47: *(int *)data = 3; return true;
+-    case 49: *(bool *)data = false; return true;
++    case 37: if (!data) return false; g_av.geo = *(const struct geometry *)data; return true;
++    case 38: if (!data) return false; *(const char **)data = "PSPBoy"; return true;
++    case 39: if (!data) return false; *(unsigned *)data = 0; return true;
++    case 47: if (!data) return false; *(int *)data = 3; return true;
++    case 49: if (!data) return false; *(bool *)data = false; return true;
+     case 51: return true;
+-    case 52: *(unsigned *)data = 0; return true;
+-    case 59: *(unsigned *)data = 0; return true;
+-    case 61: *(unsigned *)data = 1; return true;
++    case 52: if (!data) return false; *(unsigned *)data = 0; return true;
++    case 59: if (!data) return false; *(unsigned *)data = 0; return true;
++    case 61: if (!data) return false; *(unsigned *)data = 1; return true;
+     default: return false; /* includes SET_HW_RENDER: software rendering only */
+     }
+ }
+@@ -239,6 +245,7 @@
+ }
+ 
+ static size_t audio_batch_cb(const int16_t *d, size_t frames) {
++    if (frames > SIZE_MAX / 2u) return 0;
+     ring_push(d, frames * 2);
+     return frames;
+ }
